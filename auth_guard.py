@@ -303,6 +303,8 @@ def authenticate_credentials(email: str, password: str) -> Tuple[bool, str, Opti
     test_hash, _ = hash_password(password, salt)
     if test_hash != stored_hash:
         conn.close()
+        if (user_dict.get("auth_provider") or "").lower() == "google":
+            return False, "This account was created via Google Sign-In and has no local password set. Please use 'Sign in with Google'.", None
         return False, "Incorrect password. Please try again.", None
 
     # Update last login
