@@ -38,6 +38,7 @@ is_logged_in = render_auth_page(
 )
 
 if is_logged_in:
+    st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
     u_col1, u_col2 = st.columns([5, 1])
     with u_col1:
         render_user_header("AksharaMitra")

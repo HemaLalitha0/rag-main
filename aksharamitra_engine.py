@@ -485,7 +485,7 @@ def align_and_evaluate_reading(
                     r_n = _normalize_token(rw)
                     h_n = _normalize_token(hw)
                     sim = difflib.SequenceMatcher(None, r_n, h_n).ratio()
-                    if sim >= 0.86:
+                    if r_n == h_n:
                         correct_count += 1
                         word_analysis.append({
                             "word": rw,
@@ -497,7 +497,7 @@ def align_and_evaluate_reading(
                     elif sim >= 0.52:
                         needs_work_count += 1
                         issue_desc = (
-                            "Minor gunintham / vowel inflection variation."
+                            "Minor gunintham / ottu or suffix inflection variation."
                             if language == "Telugu"
                             else "Partial syllable or vowel sound variation."
                         )
@@ -609,9 +609,10 @@ def align_and_evaluate_reading(
         "total_words": total_words,
         "correct_words": correct_count,
         "needs_work_words": needs_work_count,
-        "mispronounced_words": mispronounced_count,
+        "mispronounced_words": mispronounced_count + needs_work_count,
         "skipped_words": skipped_count,
         "inserted_words": inserted_count,
+        "repeated_words": inserted_count,
         "student_transcript": spoken_transcript.strip(),
         "word_analysis": word_analysis,
         "ai_observations": observations,
@@ -1215,7 +1216,7 @@ def get_student_assessment_history(student_id: str, limit: int = 15) -> List[Dic
 
 
 def get_student_gamification_profile(student_id: str, default_student: Dict[str, Any]) -> Dict[str, Any]:
-    """Fetch dynamic points, streaks, level, and earned badges from SQLite."""
+    """Fetch dynamic points, streaks, level, and earned badges from SQLite (single source of truth)."""
     init_auth_tables()
     conn = get_db_connection()
     cur = conn.cursor()
@@ -1223,31 +1224,49 @@ def get_student_gamification_profile(student_id: str, default_student: Dict[str,
     row = cur.fetchone()
     conn.close()
 
-    base_pts = 180 + int(default_student.get("completed_assessments", 5)) * 25
+    default_completed = int(default_student.get("completed_assessments", 5))
+    default_streak = int(default_student.get("streak_days", 7))
+    base_pts = 180 + default_completed * 25
+    default_badges = [
+        "First Step Reader",
+        "Bilingual Explorer",
+        "7-Day Streak Star",
+        "Guninthalu Master",
+        "90% Accuracy Star",
+        "Storyteller Star",
+    ]
     if not row:
         return {
             "points": base_pts,
-            "streak_days": default_student.get("streak_days", 7),
-            "completed_assessments": default_student.get("completed_assessments", 5),
+            "streak_days": default_streak,
+            "completed_assessments": default_completed,
             "level": max(1, base_pts // 100),
-            "badges": ["First Step Reader", "Bilingual Explorer", "7-Day Streak Star"],
+            "badges": default_badges,
             "weak_words": [],
         }
 
-    pts = int(row["points"] or base_pts)
+    pts = max(base_pts, int(row["points"] or base_pts))
     try:
-        badges = json.loads(row["badges_json"] or "[]")
+        stored_badges = json.loads(row["badges_json"] or "[]")
     except Exception:
-        badges = ["First Step Reader"]
+        stored_badges = []
+    # Merge baseline badges with dynamically earned SQLite badges while preserving order
+    badges = list(dict.fromkeys(default_badges + stored_badges))
     try:
         weak_words = json.loads(row["weak_areas_json"] or "[]")
     except Exception:
         weak_words = []
 
+    raw_streak = int(row["streak_days"] or 0)
+    raw_completed = int(row["completed_assessments"] or 0)
+    # Keep streak and completed count consistent with baseline + persisted DB sessions
+    streak_days = max(default_streak, raw_streak)
+    completed_assessments = max(default_completed, default_completed + raw_completed)
+
     return {
         "points": pts,
-        "streak_days": int(row["streak_days"] or default_student.get("streak_days", 7)),
-        "completed_assessments": int(row["completed_assessments"] or 1) + int(default_student.get("completed_assessments", 5)),
+        "streak_days": streak_days,
+        "completed_assessments": completed_assessments,
         "level": max(1, pts // 100),
         "badges": badges,
         "weak_words": weak_words,

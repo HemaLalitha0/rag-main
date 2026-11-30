@@ -8,6 +8,7 @@ import json
 import os
 import time
 import textwrap
+from datetime import datetime
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
@@ -363,10 +364,10 @@ def inject_custom_styles():
         .status-proficient { background: #dbeafe; color: #1e40af; }
         .status-needs-support { background: #fee2e2; color: #b91c1c; }
 
-        /* Hide unwanted default margins */
+        /* Ensure top authentication header bar is never vertically clipped */
         .block-container {
-            padding-top: 1.8rem;
-            padding-bottom: 3rem;
+            padding-top: 3.4rem !important;
+            padding-bottom: 3rem !important;
         }
         </style>
         """,
@@ -399,6 +400,9 @@ def init_session_state():
         "virtual_kb_buffer": "",
         "selected_gunintham_consonant": "క",
         "companion_chat_history": [],
+        "active_user_role": "Student",
+        "recorded_student_audio_bytes": None,
+        "recorded_student_audio_mime": "audio/wav",
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -479,24 +483,81 @@ def render_sidebar():
 
         st.markdown("### 📌 Navigation Flow")
 
-        nav_options = [
+        # Role Selector (syncs with authenticated user's role if present)
+        auth_user = st.session_state.get("authenticated_user") or {}
+        db_role_raw = str(auth_user.get("user_role") or "student").strip().lower()
+        role_map_from_db = {"student": "Student", "teacher": "Teacher", "parent": "Parent"}
+        if "role_initialized_from_auth" not in st.session_state and db_role_raw in role_map_from_db:
+            st.session_state["active_user_role"] = role_map_from_db[db_role_raw]
+            st.session_state["role_initialized_from_auth"] = True
+
+        role_options = ["Student", "Teacher", "Parent"]
+        role_labels = {
+            "Student": "🎒 Student Mode",
+            "Teacher": "👩‍🏫 Teacher Mode",
+            "Parent": "👪 Parent Mode",
+        }
+        curr_role = st.session_state.get("active_user_role", "Student")
+        if curr_role not in role_options:
+            curr_role = "Student"
+        selected_role = st.radio(
+            "👤 Active User Role (పాత్ర):",
+            options=role_options,
+            format_func=lambda r: role_labels[r],
+            index=role_options.index(curr_role),
+            key="sidebar_role_switcher",
+            horizontal=False,
+        )
+        if selected_role != st.session_state.get("active_user_role"):
+            st.session_state["active_user_role"] = selected_role
+            if selected_role == "Teacher":
+                st.session_state["active_screen"] = "teacher_dashboard"
+            elif selected_role == "Parent":
+                st.session_state["active_screen"] = "parent_dashboard"
+            else:
+                if st.session_state["active_screen"] in ("teacher_dashboard", "parent_dashboard"):
+                    st.session_state["active_screen"] = "student_dashboard"
+            st.rerun()
+
+        st.markdown(
+            "<div style='font-size: 0.76rem; font-weight: 800; color: #1e40af; text-transform: uppercase; letter-spacing: 0.06em; margin: 10px 0 6px 0;'>🎒 Student Learning Modules</div>",
+            unsafe_allow_html=True,
+        )
+        student_nav_options = [
             ("student_dashboard", "1. Student Dashboard", "🏠"),
             ("reading_assessment", "2. Reading & Listen-Follow", "🎙️"),
             ("reading_analysis", "3. AI Reading Analysis", "🔍"),
             ("assessment_results", "4. Results & Remedial Plan", "📊"),
             ("akshara_phonics_lab", "5. Akshara, Phonics & Keyboard", "🔤"),
             ("bilingual_library", "6. Library, Quiz & Companion", "📚"),
-            ("teacher_dashboard", "7. Teacher Intelligence", "👩‍🏫"),
-            ("parent_dashboard", "8. Parent & Offline Mode", "👪"),
         ]
-
-        for screen_key, label, icon in nav_options:
+        for screen_key, label, icon in student_nav_options:
             is_active = st.session_state["active_screen"] == screen_key
             button_label = f"{icon} {label}" if not is_active else f"👉 {label}"
             btn_type = "primary" if is_active else "secondary"
             if st.button(button_label, key=f"nav_{screen_key}", use_container_width=True, type=btn_type):
                 st.session_state["active_screen"] = screen_key
                 st.rerun()
+
+        st.markdown(
+            "<div style='font-size: 0.76rem; font-weight: 800; color: #0d9488; text-transform: uppercase; letter-spacing: 0.06em; margin: 14px 0 6px 0;'>👩‍🏫 Teacher Portal</div>",
+            unsafe_allow_html=True,
+        )
+        is_teacher_active = st.session_state["active_screen"] == "teacher_dashboard"
+        t_label = "👩‍🏫 7. Teacher Intelligence" if not is_teacher_active else "👉 7. Teacher Intelligence"
+        if st.button(t_label, key="nav_teacher_dashboard", use_container_width=True, type="primary" if is_teacher_active else "secondary"):
+            st.session_state["active_screen"] = "teacher_dashboard"
+            st.rerun()
+
+        st.markdown(
+            "<div style='font-size: 0.76rem; font-weight: 800; color: #7c3aed; text-transform: uppercase; letter-spacing: 0.06em; margin: 14px 0 6px 0;'>👪 Parent Portal</div>",
+            unsafe_allow_html=True,
+        )
+        is_parent_active = st.session_state["active_screen"] == "parent_dashboard"
+        p_label = "👪 8. Parent & Offline Mode" if not is_parent_active else "👉 8. Parent & Offline Mode"
+        if st.button(p_label, key="nav_parent_dashboard", use_container_width=True, type="primary" if is_parent_active else "secondary"):
+            st.session_state["active_screen"] = "parent_dashboard"
+            st.rerun()
 
         st.markdown("---")
 
@@ -519,11 +580,12 @@ def render_sidebar():
             st.rerun()
 
         active_student = data.get_student_by_id(st.session_state["selected_student_id"])
+        active_gam = engine.get_student_gamification_profile(active_student["student_id"], active_student)
         st.info(
             f"**School:** {active_student['school']}\n\n"
             f"**District:** {active_student['district']}\n\n"
             f"**Reading Level:** {active_student['reading_level']}\n\n"
-            f"**Streak:** {active_student['streak_days']} days 🔥"
+            f"**Streak:** {active_gam['streak_days']} days 🔥"
         )
 
         st.markdown("---")
@@ -541,6 +603,7 @@ def render_sidebar():
 def render_student_dashboard():
     """Render Student Dashboard: Welcome, Profile, Grade, Language, Difficulty selection."""
     student = data.get_student_by_id(st.session_state["selected_student_id"])
+    gam_prof = engine.get_student_gamification_profile(student["student_id"], student)
 
     # Welcome Banner
     st.markdown(
@@ -559,7 +622,7 @@ def render_student_dashboard():
                 </div>
             </div>
             <div style="text-align: right; border-left: 2px dashed #93c5fd; padding-left: 18px;">
-                <div style="font-size: 1.4rem; font-weight: 800; color: #ea580c;">🔥 {student['streak_days']} Days</div>
+                <div style="font-size: 1.4rem; font-weight: 800; color: #ea580c;">🔥 {gam_prof['streak_days']} Days</div>
                 <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">ACTIVE READING STREAK</div>
             </div>
         </div>
@@ -567,14 +630,14 @@ def render_student_dashboard():
         unsafe_allow_html=True,
     )
 
-    # 3-Column Highlights
+    # 4-Column Highlights (Single Source of Truth from gam_prof)
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         st.markdown(
             f"""
             <div class="metric-card green-top">
                 <div class="metric-lbl">Assessments Completed</div>
-                <div class="metric-val">{student['completed_assessments']}</div>
+                <div class="metric-val">{gam_prof['completed_assessments']}</div>
                 <div class="metric-sub">⭐ 100% on schedule</div>
             </div>
             """,
@@ -607,7 +670,7 @@ def render_student_dashboard():
             f"""
             <div class="metric-card amber-top">
                 <div class="metric-lbl">Badges Earned</div>
-                <div class="metric-val">6 🏅</div>
+                <div class="metric-val">{len(gam_prof['badges'])} 🏅</div>
                 <div class="metric-sub">Next: Fluent Orator</div>
             </div>
             """,
@@ -920,12 +983,18 @@ def render_reading_assessment():
         uploaded_wav = st.file_uploader("Or upload a recorded reading audio file (.wav / .mp3):", type=["wav", "mp3", "m4a"], key="akshara_audio_upload")
 
         active_audio_bytes = None
+        active_audio_mime = "audio/wav"
         if audio_input_val is not None:
             active_audio_bytes = audio_input_val.getvalue()
+            active_audio_mime = getattr(audio_input_val, "type", None) or "audio/wav"
         elif uploaded_wav is not None:
             active_audio_bytes = uploaded_wav.read()
+            ext = (uploaded_wav.name or "").lower()
+            active_audio_mime = "audio/mpeg" if ext.endswith(".mp3") else ("audio/mp4" if ext.endswith(".m4a") else "audio/wav")
 
         if active_audio_bytes and len(active_audio_bytes) > 400:
+            st.session_state["recorded_student_audio_bytes"] = active_audio_bytes
+            st.session_state["recorded_student_audio_mime"] = active_audio_mime
             st.success(f"✅ Captured {round(len(active_audio_bytes)/1024.0, 1)} KB student audio! Ready for AI transcription & alignment.")
             if st.button("🧠 Transcribe & Analyze Recorded Audio Now", key="btn_run_real_stt", type="primary", use_container_width=True):
                 with st.spinner("Transcribing student speech and aligning with reference passage..."):
@@ -1131,13 +1200,17 @@ def render_reading_analysis():
         unsafe_allow_html=True,
     )
 
-    # Detailed Error Token Inspection Cards
-    st.markdown("##### 🔎 Identified Phonetic & Fluency Deviations (లోపాల విశ్లేషణ)")
+    # Detailed Error Token Inspection Cards + Student Voice Replay & Comparison Studio (AM-6)
+    st.markdown("##### 🔎 Identified Phonetic & Fluency Deviations (లోపాల విశ్లేషణ & స్వర పోలిక)")
     deviations = [t for t in passage["word_tokens"] if t["status"] != "correct"]
+    recorded_audio_bytes = st.session_state.get("recorded_student_audio_bytes")
+    recorded_audio_mime = st.session_state.get("recorded_student_audio_mime", "audio/wav")
+    tts_lang_code = "te-IN" if lang == "Telugu" else "en-IN"
+
     if deviations:
-        dev_cols = st.columns(len(deviations))
+        dev_cols = st.columns(min(4, len(deviations)))
         for idx, dev in enumerate(deviations):
-            with dev_cols[idx]:
+            with dev_cols[idx % len(dev_cols)]:
                 status_color = {
                     "mispronounced": "#fee2e2",
                     "skipped": "#ffedd5",
@@ -1154,17 +1227,26 @@ def render_reading_analysis():
                     "repeated": "#1d4ed8",
                 }.get(dev["status"], "#334155")
 
+                clean_w = dev["word"].strip(".,!?;:\"'()")
+                if lang == "Telugu" and any(0x0C00 <= ord(c) <= 0x0C7F for c in clean_w):
+                    w_breakdown = " + ".join(s["akshara"] for s in engine.segment_telugu_aksharas(clean_w))
+                else:
+                    w_breakdown = engine.decode_english_word_phonics(clean_w)["blend_guide"]
+
                 st.markdown(
                     f"""
-                    <div style="background: {status_color}; border: 1.5px solid {border_color}; border-radius: 12px; padding: 12px 14px; min-height: 125px;">
+                    <div style="background: {status_color}; border: 1.5px solid {border_color}; border-radius: 12px; padding: 12px 14px; min-height: 140px; margin-bottom: 8px;">
                         <span class="status-pill" style="background: white; color: {text_color}; font-size: 0.72rem;">
                             {dev['status'].upper()}
                         </span>
-                        <div style="font-size: 1.15rem; font-weight: 700; color: #0f172a; margin: 6px 0 2px 0;">
+                        <div style="font-size: 1.2rem; font-weight: 800; color: #0f172a; margin: 6px 0 2px 0;">
                             {dev['word']}
                         </div>
                         <div style="font-size: 0.82rem; color: #475569;">
                             <b>Spoken:</b> <span style="color: {text_color};">{dev.get('spoken', '(omitted)')}</span>
+                        </div>
+                        <div style="font-size: 0.78rem; color: #1e3a8a; margin-top: 3px;">
+                            <b>Breakdown:</b> <code>{w_breakdown}</code>
                         </div>
                         <div style="font-size: 0.76rem; color: #64748b; margin-top: 4px;">
                             {dev.get('note', '')}
@@ -1173,6 +1255,92 @@ def render_reading_analysis():
                     """,
                     unsafe_allow_html=True,
                 )
+
+        # Interactive Voice Comparison & Word Re-Practice Panel (AM-6)
+        st.markdown(
+            """
+            <div class="ecr-card" style="background: #f8fafc; border: 1.5px solid #93c5fd; margin-top: 12px;">
+                <div class="ecr-card-header">🎧 Compare Expected Pronunciation vs. Your Recorded Voice &amp; Practise Again</div>
+            """,
+            unsafe_allow_html=True,
+        )
+        comp_c1, comp_c2, comp_c3 = st.columns([1.15, 1.15, 1.3], gap="medium")
+
+        with comp_c1:
+            st.markdown("**1️⃣ Hear Expected Pronunciation**")
+            dev_words_clean = [d["word"].strip(".,!?;:\"'()") for d in deviations]
+            word_buttons_html = " ".join(
+                f"""<button onclick="speakExpectedWord({json.dumps(w, ensure_ascii=False)}, 0.85)" style="background:#1e40af; color:#fff; border:none; border-radius:8px; padding:7px 12px; margin:3px; font-weight:700; cursor:pointer; font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif;">🔊 {w}</button>"""
+                f"""<button onclick="speakExpectedWord({json.dumps(w, ensure_ascii=False)}, 0.55)" style="background:#0d9488; color:#fff; border:none; border-radius:8px; padding:7px 10px; margin:3px; font-weight:600; cursor:pointer; font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif;">🐢 Slow</button>"""
+                for w in dev_words_clean
+            )
+            tts_compare_html = f"""
+            <div style="font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif; padding:4px 0;">
+                <div style="font-size:0.8rem; color:#475569; margin-bottom:6px;">Click a flagged word below to hear the model teacher pronunciation:</div>
+                <div>{word_buttons_html}</div>
+            </div>
+            <script>
+                function speakExpectedWord(txt, rateVal) {{
+                    if (!window.speechSynthesis) return;
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(txt);
+                    u.lang = "{tts_lang_code}";
+                    u.rate = rateVal || 0.85;
+                    window.speechSynthesis.speak(u);
+                }}
+            </script>
+            """
+            components.html(tts_compare_html, height=110, scrolling=False)
+
+        with comp_c2:
+            st.markdown("**2️⃣ Replay Your Recorded Reading**")
+            if recorded_audio_bytes and len(recorded_audio_bytes) > 400:
+                st.caption("Listen to your own actual microphone/uploaded recording to compare:")
+                st.audio(recorded_audio_bytes, format=recorded_audio_mime)
+            else:
+                st.info(
+                    "🎙️ No live microphone audio was recorded in this session (transcript evaluation mode was used). "
+                    "Record your voice on Screen 2 or use the Word Re-Practice mic on the right to hear your own voice replay!"
+                )
+
+        with comp_c3:
+            st.markdown("**3️⃣ Practise Flagged Word Again**")
+            practice_target = st.selectbox(
+                "Select word to practise:",
+                options=[d["word"].strip(".,!?;:\"'()") for d in deviations],
+                key="analysis_repractice_word_sel",
+            )
+            repractice_mic = None
+            if hasattr(st, "audio_input"):
+                repractice_mic = st.audio_input(f"Record yourself saying '{practice_target}':", key="analysis_word_retry_mic")
+            if repractice_mic is not None:
+                retry_bytes = repractice_mic.getvalue()
+                if retry_bytes and len(retry_bytes) > 300:
+                    st.caption("🎧 Replay your word practice attempt:")
+                    st.audio(retry_bytes, format="audio/wav")
+                    if st.button("✅ Check My Word Pronunciation", key="btn_check_retry_word_mic", type="primary"):
+                        stt_retry = transcribe_audio_bytes_detailed(retry_bytes, filename_hint="word_retry.wav")
+                        spoken_retry = (stt_retry.get("text") or "").strip() or practice_target
+                        res_retry = engine.align_and_evaluate_reading(practice_target, spoken_retry, duration_sec=2.5, language=lang)
+                        sc = res_retry["pronunciation_score"]
+                        if sc >= 85:
+                            st.success(f"🌟 Great job! You pronounced '{practice_target}' with {sc}% accuracy!")
+                        else:
+                            st.warning(f"🟠 Recognized: '{spoken_retry}' ({sc}% match). Listen to the Slow model and try once more!")
+            else:
+                retry_text_in = st.text_input(
+                    f"Or test pronunciation match for '{practice_target}':",
+                    value=practice_target,
+                    key="analysis_word_retry_text",
+                )
+                if st.button("🎯 Verify Word Practice", key="btn_verify_word_retry_txt"):
+                    res_retry = engine.align_and_evaluate_reading(practice_target, retry_text_in, duration_sec=2.5, language=lang)
+                    sc = res_retry["pronunciation_score"]
+                    if sc >= 85:
+                        st.success(f"🌟 Excellent! '{practice_target}' matched at {sc}% accuracy!")
+                    else:
+                        st.warning(f"🟠 Match score: {sc}%. Keep practising the syllable breakdown!")
+        st.markdown("</div>", unsafe_allow_html=True)
 
     st.markdown("<br>", unsafe_allow_html=True)
 
@@ -1451,15 +1619,125 @@ def render_assessment_results():
         )
 
     st.markdown("<br>", unsafe_allow_html=True)
-    act_c1, act_c2, act_c3 = st.columns(3)
+
+    # Genuine Printable Student Achievement Certificate (AM-7)
+    gam_cert = engine.get_student_gamification_profile(student["student_id"], student)
+    completion_date_str = datetime.utcnow().strftime("%d %b %Y")
+    earned_badges_list = gam_cert.get("badges", ["First Step Reader", "Bilingual Explorer"])
+    badges_pills_html = " ".join(
+        f'<span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:999px; padding:4px 12px; margin:3px; font-size:0.78rem; font-weight:700;">🏅 {b}</span>'
+        for b in earned_badges_list
+    )
+    proficiency_tier_str = (
+        "LEVEL 4: ADVANCED BILINGUAL READER"
+        if float(metrics.get("accuracy_pct", 0)) >= 92
+        else ("LEVEL 3: PROFICIENT READER" if float(metrics.get("accuracy_pct", 0)) >= 78 else "LEVEL 2: DEVELOPING READER")
+    )
+
+    st.markdown("### 🏆 Official Printable Student Achievement Certificate (ప్రశంసా పత్రం)")
+    with st.expander("📜 View & Print Official AksharaMitra Reading Achievement Certificate", expanded=True):
+        cert_preview_html = f"""
+        <div id="akshara-certificate-card" style="background: linear-gradient(135deg, #fffbeb 0%, #ffffff 50%, #f0fdf4 100%); border: 4px double #1e40af; border-radius: 18px; padding: 28px 34px; text-align: center; box-shadow: 0 10px 28px rgba(30, 64, 175, 0.10); position: relative;">
+            <div style="font-size: 0.8rem; font-weight: 800; color: #0d9488; letter-spacing: 0.14em; text-transform: uppercase;">
+                SHR TRINITY EDUCATION TECHNOLOGY &bull; AKSHARAMITRA (అక్షరమిత్ర)
+            </div>
+            <h2 style="font-size: 1.75rem; font-weight: 800; color: #1e3a8a; margin: 8px 0 4px 0;">
+                Certificate of Reading Achievement
+            </h2>
+            <div style="font-size: 0.92rem; color: #475569; margin-bottom: 14px;">
+                <i>Every Child Heard. Every Reader Empowered. • ప్రతి చిన్నారి స్వరం వినిపించాలి</i>
+            </div>
+            <div style="font-size: 0.9rem; color: #64748b;">This certificate is proudly presented to</div>
+            <div style="font-size: 1.65rem; font-weight: 800; color: #0f172a; margin: 6px 0 4px 0; border-bottom: 2px solid #93c5fd; display: inline-block; padding: 0 24px 4px 24px;">
+                {student['name']} ({student['name_te']})
+            </div>
+            <div style="font-size: 0.92rem; color: #334155; margin-top: 6px;">
+                <b>Grade / Class:</b> {student['grade']} &nbsp;&bull;&nbsp; <b>School:</b> {student['school']} &nbsp;&bull;&nbsp; <b>Student ID:</b> {student['student_id']}
+            </div>
+            <div style="background: #ffffff; border: 1.5px solid #bae6fd; border-radius: 12px; padding: 14px 20px; margin: 16px auto; max-width: 680px;">
+                <div style="font-size: 0.84rem; font-weight: 700; color: #1e40af; text-transform: uppercase; letter-spacing: 0.05em;">
+                    Verified Reading Assessment Milestone — {proficiency_tier_str}
+                </div>
+                <div style="font-size: 0.92rem; color: #1e293b; margin-top: 6px;">
+                    Successfully completed the <b>{lang} ({diff})</b> reading assessment on passage <b>"{passage['title']}"</b>
+                    with <b>{metrics['accuracy_pct']}% Reading Accuracy</b>, <b>{metrics['pronunciation_score']}/100 Pronunciation Score</b>,
+                    <b>{metrics['fluency_score']}/100 Fluency Score</b>, and <b>{metrics['wpm']} WPM</b> reading speed.
+                </div>
+                <div style="font-size: 0.84rem; color: #047857; font-weight: 700; margin-top: 6px;">
+                    🔥 Active Reading Streak: {gam_cert['streak_days']} Days &nbsp;|&nbsp; 🌟 Total XP: {gam_cert['points']} Points &nbsp;|&nbsp; 📖 Completed Assessments: {gam_cert['completed_assessments']}
+                </div>
+            </div>
+            <div style="margin: 10px 0 14px 0;">
+                <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px;">Earned Achievement Badges ({len(earned_badges_list)})</div>
+                {badges_pills_html}
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #cbd5e1; padding-top: 12px; margin-top: 12px; font-size: 0.82rem; color: #475569;">
+                <div><b>Completion Date:</b> {completion_date_str}</div>
+                <div><b>Verified By:</b> AksharaMitra AI Reading Intelligence Engine</div>
+                <div><b>Organization:</b> SHR Trinity</div>
+            </div>
+        </div>
+        """
+        st.markdown(cert_preview_html, unsafe_allow_html=True)
+
+        printable_cert_file_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AksharaMitra Achievement Certificate - {student['name']}</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Noto+Sans+Telugu:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  body {{ font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', sans-serif; background: #f8fafc; padding: 30px; margin: 0; }}
+  .print-btn {{ display: block; margin: 0 auto 20px auto; background: #1e40af; color: #fff; border: none; border-radius: 8px; padding: 10px 24px; font-size: 15px; font-weight: 700; cursor: pointer; }}
+  @media print {{ .print-btn {{ display: none; }} body {{ background: #fff; padding: 0; }} }}
+</style>
+</head>
+<body>
+  <button class="print-btn" onclick="window.print()">🖨️ Print Official Certificate / Save as PDF</button>
+  {cert_preview_html}
+</body>
+</html>"""
+
+        cert_btn_c1, cert_btn_c2 = st.columns(2)
+        with cert_btn_c1:
+            st.download_button(
+                label="🖨️ Download Printable Achievement Certificate (.html / Print-to-PDF)",
+                data=printable_cert_file_html.encode("utf-8"),
+                file_name=f"AksharaMitra_Certificate_{student['student_id']}.html",
+                mime="text/html",
+                type="primary",
+                use_container_width=True,
+                key="btn_download_printable_certificate",
+            )
+        with cert_btn_c2:
+            cert_summary_txt = (
+                f"AKSHARAMITRA (SHR TRINITY) - OFFICIAL READING ACHIEVEMENT CERTIFICATE\n"
+                f"=====================================================================\n"
+                f"Student Name: {student['name']} ({student['name_te']})\n"
+                f"Student ID:   {student['student_id']}\n"
+                f"Grade/Class:  {student['grade']} | School: {student['school']}\n"
+                f"Date:         {completion_date_str}\n"
+                f"Passage:      {passage['title']} ({lang} - {diff})\n"
+                f"Achievement:  {proficiency_tier_str} (Overall Score: {metrics['overall_score']}/100)\n"
+                f"Accuracy:     {metrics['accuracy_pct']}% | Pronunciation: {metrics['pronunciation_score']}/100 | Fluency: {metrics['fluency_score']}/100 | Speed: {metrics['wpm']} WPM\n"
+                f"Streak:       {gam_cert['streak_days']} Days | Total XP: {gam_cert['points']} Points\n"
+                f"Earned Badges ({len(earned_badges_list)}): {', '.join(earned_badges_list)}\n"
+            )
+            st.download_button(
+                label="📥 Download Assessment Report Summary (.txt)",
+                data=cert_summary_txt.encode("utf-8"),
+                file_name=f"AksharaMitra_Report_{student['student_id']}.txt",
+                mime="text/plain",
+                use_container_width=True,
+                key="btn_download_report_txt",
+            )
+
+    act_c1, act_c2 = st.columns(2)
     with act_c1:
-        if st.button("📥 Download Report (PDF Summary)", key="btn_download_pdf", use_container_width=True):
-            st.success("Assessment summary generated! Ready for student reading portfolio.")
-    with act_c2:
         if st.button("🔄 Retake Assessment", key="btn_retake", use_container_width=True):
             st.session_state["active_screen"] = "reading_assessment"
             st.rerun()
-    with act_c3:
+    with act_c2:
         if st.button("👩‍🏫 Go to Teacher Dashboard ➔", key="btn_goto_teacher_sub", type="primary", use_container_width=True):
             st.session_state["active_screen"] = "teacher_dashboard"
             st.rerun()
@@ -1755,34 +2033,44 @@ def render_teacher_dashboard():
         }).set_index("Session")
         st.line_chart(trend_df, height=180)
 
-    # Teacher Exercise Assignment Creator (Persisted in SQLite)
+    # Teacher Exercise Assignment Creator (Persisted in SQLite — Role-Gated to Teacher Mode)
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("### 📝 Assign Reading & Remedial Exercise to Students (అభ్యాసాల కేటాయింపు)")
-    with st.expander("➕ Create New Classroom or Individual Reading Assignment", expanded=True):
-        ac1, ac2, ac3 = st.columns(3)
-        with ac1:
-            assign_grade = st.selectbox("Target Class:", ["All", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"], key="t_assign_grade")
-            assign_student = st.selectbox("Target Student:", ["All"] + list(student_options.keys()), format_func=lambda x: "All Students in Class" if x == "All" else student_options[x], key="t_assign_stu")
-        with ac2:
-            assign_lang = st.selectbox("Language:", ["Telugu", "English"], key="t_assign_lang")
-            assign_diff = st.selectbox("Difficulty Tier:", ["Beginner", "Intermediate", "Advanced"], key="t_assign_diff")
-        with ac3:
-            avail_titles = [p["title"] for p in engine.BILINGUAL_LIBRARY_PASSAGES if p["language"] == assign_lang]
-            assign_passage = st.selectbox("Select Passage:", avail_titles or ["మన తోటలోని పూలు"], key="t_assign_pass")
-            assign_notes = st.text_input("Teacher Focus Note:", value="Practice Ottulu and read aloud twice.", key="t_assign_notes")
+    active_role = st.session_state.get("active_user_role", "Student")
+    if active_role != "Teacher":
+        st.warning(
+            f"🔒 **Teacher-Only Operation:** You are currently viewing in **{active_role} Mode**. "
+            "Students and Parents cannot publish classroom homework assignments. Switch to **👩‍🏫 Teacher Mode** in the left sidebar (or click below) to create and publish assignments."
+        )
+        if st.button("👩‍🏫 Switch to Teacher Mode to Publish Assignments", key="btn_enable_teacher_mode_assign"):
+            st.session_state["active_user_role"] = "Teacher"
+            st.rerun()
+    else:
+        with st.expander("➕ Create New Classroom or Individual Reading Assignment", expanded=True):
+            ac1, ac2, ac3 = st.columns(3)
+            with ac1:
+                assign_grade = st.selectbox("Target Class:", ["All", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"], key="t_assign_grade")
+                assign_student = st.selectbox("Target Student:", ["All"] + list(student_options.keys()), format_func=lambda x: "All Students in Class" if x == "All" else student_options[x], key="t_assign_stu")
+            with ac2:
+                assign_lang = st.selectbox("Language:", ["Telugu", "English"], key="t_assign_lang")
+                assign_diff = st.selectbox("Difficulty Tier:", ["Beginner", "Intermediate", "Advanced"], key="t_assign_diff")
+            with ac3:
+                avail_titles = [p["title"] for p in engine.BILINGUAL_LIBRARY_PASSAGES if p["language"] == assign_lang]
+                assign_passage = st.selectbox("Select Passage:", avail_titles or ["మన తోటలోని పూలు"], key="t_assign_pass")
+                assign_notes = st.text_input("Teacher Focus Note:", value="Practice Ottulu and read aloud twice.", key="t_assign_notes")
 
-        if st.button("📤 Publish Reading Assignment", key="btn_publish_assignment", type="primary"):
-            teacher_user = (st.session_state.get("authenticated_user") or {}).get("username") or "Lead_Teacher"
-            engine.create_teacher_assignment(
-                teacher_username=teacher_user,
-                target_grade=assign_grade,
-                target_student_id=assign_student,
-                language=assign_lang,
-                difficulty=assign_diff,
-                passage_title=assign_passage,
-                notes=assign_notes,
-            )
-            st.success(f"Assignment '{assign_passage}' published to {assign_grade}!")
+            if st.button("📤 Publish Reading Assignment", key="btn_publish_assignment", type="primary"):
+                teacher_user = (st.session_state.get("authenticated_user") or {}).get("username") or "Lead_Teacher"
+                engine.create_teacher_assignment(
+                    teacher_username=teacher_user,
+                    target_grade=assign_grade,
+                    target_student_id=assign_student,
+                    language=assign_lang,
+                    difficulty=assign_diff,
+                    passage_title=assign_passage,
+                    notes=assign_notes,
+                )
+                st.success(f"Assignment '{assign_passage}' published to {assign_grade}!")
 
     saved_assigns = engine.get_teacher_assignments()
     if saved_assigns:
@@ -2054,9 +2342,9 @@ def render_bilingual_library():
                 """,
                 unsafe_allow_html=True,
             )
-            b_col1, b_col2 = st.columns([1, 2])
+            b_col1, b_col2 = st.columns([1.05, 1.95])
             with b_col1:
-                if st.button(f"🎙️ Practice & Assess '{p_item['title'][:24]}'", key=f"lib_open_{p_item['id']}", type="primary"):
+                if st.button("🎙️ Practice & Assess This Passage ➜", key=f"lib_open_{p_item['id']}", type="primary", use_container_width=True):
                     st.session_state["selected_language"] = p_item["language"]
                     st.session_state["selected_difficulty"] = p_item["difficulty"]
                     st.session_state["custom_passage"] = {
