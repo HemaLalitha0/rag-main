@@ -15,6 +15,7 @@ import re
 import json
 import hmac
 import base64
+import urllib.error
 import urllib.parse
 import urllib.request
 import sqlite3
@@ -506,7 +507,12 @@ def handle_google_oauth_query_params() -> bool:
                 "redirect_uri": redirect_uri,
                 "grant_type": "authorization_code",
             }).encode("utf-8")
-            req = urllib.request.Request("https://oauth2.googleapis.com/token", data=token_data, method="POST")
+            req = urllib.request.Request(
+                "https://oauth2.googleapis.com/token",
+                data=token_data,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
             with urllib.request.urlopen(req, timeout=8) as resp:
                 tok_json = json.loads(resp.read().decode("utf-8"))
             id_token = tok_json.get("id_token", "")
@@ -526,7 +532,22 @@ def handle_google_oauth_query_params() -> bool:
                     return True
             else:
                 st.session_state["google_oauth_error"] = err_msg or "Google OAuth token verification failed."
+        except urllib.error.HTTPError as e:
+            err_body = ""
+            try:
+                err_body = e.read().decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+            try:
+                qp.clear()
+            except Exception:
+                pass
+            st.session_state["google_oauth_error"] = f"Google OAuth code exchange failed ({e.code}): {err_body or str(e)}"
         except Exception as e:
+            try:
+                qp.clear()
+            except Exception:
+                pass
             st.session_state["google_oauth_error"] = f"Google OAuth code exchange failed: {str(e)}"
 
     return False
@@ -663,68 +684,32 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
     })
     oauth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{oauth_params}"
 
-    widget_html = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-    <meta charset="utf-8">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }}
-        body {{ background: transparent; padding: 4px 2px; overflow: hidden; }}
-        .sso-card {{
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(148, 163, 184, 0.22);
-            border-radius: 16px;
-            padding: 18px 20px;
-            text-align: center;
-        }}
-        .sso-title {{
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.12em;
-            color: #94A3B8;
-            text-transform: uppercase;
-            margin-bottom: 12px;
-        }}
-        .google-btn {{
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            width: 100%;
-            height: 46px;
-            background: #FFFFFF;
-            color: #1F2937;
-            border: 1px solid #D1D5DB;
-            border-radius: 10px;
-            font-size: 15px;
-            font-weight: 600;
-            text-decoration: none;
-            cursor: pointer;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10);
-            transition: all 0.15s ease;
-        }}
-        .google-btn:hover {{
-            background: #F9FAFB;
-            border-color: #9CA3AF;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
-            transform: translateY(-1px);
-        }}
-    </style>
-    </head>
-    <body>
-        <div class="sso-card">
-            <div class="sso-title">PRODUCTION SINGLE SIGN-ON</div>
-            <a href="{oauth_url}" target="_top" class="google-btn">
+    card_bg = "rgba(255, 255, 255, 0.04)" if dark_theme else "#F8FAFC"
+    card_border = "rgba(148, 163, 184, 0.22)" if dark_theme else "#E2E8F0"
+    title_color = "#94A3B8" if dark_theme else "#64748B"
+
+    st.markdown(
+        f"""
+        <style>
+            .shr-google-btn:hover {{
+                background: #F9FAFB !important;
+                border-color: #9CA3AF !important;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16) !important;
+                transform: translateY(-1px);
+            }}
+        </style>
+        <div style="background: {card_bg}; border: 1px solid {card_border}; border-radius: 16px; padding: 16px 18px; text-align: center; margin-bottom: 6px;">
+            <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: {title_color}; text-transform: uppercase; margin-bottom: 12px;">
+                PRODUCTION SINGLE SIGN-ON
+            </div>
+            <a href="{oauth_url}" target="_self" class="shr-google-btn" style="display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 46px; background: #FFFFFF; color: #1F2937; border: 1px solid #D1D5DB; border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10); transition: all 0.15s ease;">
                 {GOOGLE_G_SVG}
                 <span>{button_label}</span>
             </a>
         </div>
-    </body>
-    </html>
-    """
-    components.html(widget_html, height=112, scrolling=False)
+        """,
+        unsafe_allow_html=True,
+    )
     return None
 
 
