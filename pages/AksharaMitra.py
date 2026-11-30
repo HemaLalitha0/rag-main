@@ -27,13 +27,13 @@ except Exception:
 import importlib
 import auth_guard
 importlib.reload(auth_guard)
-from auth_guard import render_auth_page, render_user_header
+from auth_guard import render_auth_page, render_user_header, clear_authenticated_session
 from telugu_reading_app import render_main_app
 
 # Check authentication gate
 is_logged_in = render_auth_page(
     app_title="AksharaMitra (అక్షరమిత్ర)",
-    app_subtitle="Bilingual Telugu & English AI Reading Platform. Sign in with your Gmail or create an account to begin.",
+    app_subtitle="Bilingual Telugu & English AI Reading Platform. Sign in or create an account to begin.",
     icon_emoji="📖",
 )
 
@@ -44,8 +44,7 @@ if is_logged_in:
         render_user_header("AksharaMitra")
     with u_col2:
         if st.button("Sign Out", key="aksharamitra_sign_out_btn", use_container_width=True):
-            st.session_state["authenticated_user"] = None
-            st.session_state["logged_in"] = False
+            clear_authenticated_session()
             st.rerun()
 
     render_main_app()

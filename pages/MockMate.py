@@ -23,13 +23,14 @@ st.set_page_config(
 import importlib
 import auth_guard
 importlib.reload(auth_guard)
-from auth_guard import render_auth_page, render_user_header
+from auth_guard import render_auth_page, render_user_header, clear_authenticated_session
 
-# Check authentication gate
+# Check authentication gate (matching MockMate's dark executive studio theme)
 is_logged_in = render_auth_page(
     app_title="MockMate AI Studio",
-    app_subtitle="Sign in with your Gmail or create an account to start your AI mock interview.",
+    app_subtitle="Sign in or create an account to launch your hands-free AI mock interview studio.",
     icon_emoji="🎙️",
+    dark_mode=True,
 )
 
 if is_logged_in:
@@ -39,8 +40,7 @@ if is_logged_in:
         render_user_header("MockMate")
     with u_col2:
         if st.button("Sign Out", key="mockmate_sign_out_btn", use_container_width=True):
-            st.session_state["authenticated_user"] = None
-            st.session_state["logged_in"] = False
+            clear_authenticated_session()
             st.rerun()
 
     # Delegate to mock interview engine

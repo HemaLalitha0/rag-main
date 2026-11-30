@@ -13,6 +13,7 @@ Professional, FinPilot-style Google Single Sign-On & Email authentication system
 import os
 import re
 import json
+import hmac
 import base64
 import urllib.parse
 import urllib.request
@@ -531,38 +532,136 @@ def handle_google_oauth_query_params() -> bool:
     return False
 
 
+def _get_session_signing_secret() -> bytes:
+    """Derives a stable server-side HMAC key for signed session tokens (never exposed to client)."""
+    raw = os.environ.get("SHR_SESSION_SECRET", "")
+    if not raw:
+        try:
+            raw = str(st.secrets.get("GROQ_API_KEY", "")) + str(st.secrets.get("GOOGLE_API_KEY", ""))
+        except Exception:
+            raw = ""
+    if not raw:
+        raw = "shr-trinity-local-session-secret-v1"
+    return hashlib.sha256(raw.encode("utf-8")).digest()
+
+
+def _create_signed_session_token(email: str) -> str:
+    """Creates a signed, 24-hour HMAC token so authenticated users stay logged in across page reloads."""
+    exp = int(time.time()) + 86400
+    payload = f"{email.strip().lower()}|{exp}"
+    sig = hmac.new(_get_session_signing_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    raw = f"{payload}|{sig}".encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _verify_signed_session_token(token: str) -> Optional[str]:
+    """Verifies a signed session token and returns the authenticated email if valid and unexpired."""
+    try:
+        decoded = base64.urlsafe_b64decode((token or "").encode("ascii")).decode("utf-8")
+        email, exp_str, sig = decoded.split("|", 2)
+        if int(exp_str) < int(time.time()):
+            return None
+        expected = hmac.new(
+            _get_session_signing_secret(),
+            f"{email}|{exp_str}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()[:24]
+        if hmac.compare_digest(sig, expected):
+            return email
+    except Exception:
+        pass
+    return None
+
+
+def persist_authenticated_session(user_dict: Dict[str, Any]) -> None:
+    """Stores authenticated user in session_state and attaches a signed HMAC token to URL query params."""
+    st.session_state["authenticated_user"] = user_dict
+    st.session_state["logged_in"] = True
+    st.session_state["username"] = user_dict.get("username") or user_dict.get("email") or ""
+    st.session_state["is_premium"] = bool(user_dict.get("is_premium", 1))
+    st.session_state["is_admin"] = bool(user_dict.get("is_admin", 0))
+    email_key = (user_dict.get("email") or user_dict.get("username") or "").strip().lower()
+    if email_key:
+        try:
+            st.query_params["shr_session"] = _create_signed_session_token(email_key)
+        except Exception:
+            pass
+
+
+def clear_authenticated_session() -> None:
+    """Cleanly logs out the user and clears the signed session token."""
+    st.session_state["authenticated_user"] = None
+    st.session_state["logged_in"] = False
+    st.session_state["username"] = None
+    try:
+        if "shr_session" in st.query_params:
+            del st.query_params["shr_session"]
+    except Exception:
+        pass
+
+
+def restore_session_from_token() -> bool:
+    """Automatically restores an authenticated user's session across browser refreshes using the signed token."""
+    if st.session_state.get("authenticated_user"):
+        return True
+    try:
+        tok = st.query_params.get("shr_session")
+    except Exception:
+        return False
+    if not tok:
+        return False
+    email = _verify_signed_session_token(str(tok))
+    if not email:
+        try:
+            del st.query_params["shr_session"]
+        except Exception:
+            pass
+        return False
+    init_auth_tables()
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM users WHERE username = ? OR email = ?", (email, email))
+    row = cur.fetchone()
+    conn.close()
+    if row:
+        u_dict = dict(row)
+        st.session_state["authenticated_user"] = u_dict
+        st.session_state["logged_in"] = True
+        st.session_state["username"] = u_dict["username"]
+        st.session_state["is_premium"] = bool(u_dict.get("is_premium", 1))
+        st.session_state["is_admin"] = bool(u_dict.get("is_admin", 0))
+        return True
+    return False
+
+
 def render_google_sso_widget(context_key: str = "signin", button_label: str = "Sign in with Google", dark_theme: bool = True) -> Optional[Dict[str, Any]]:
     """
     Renders the FinPilot AI style white "Sign in with Google" / "Sign up with Google" button
-    inside a PRODUCTION SINGLE SIGN-ON box.
-    Security (MM-3):
-      - Never accepts an unverified user-typed Gmail address as proof of Google identity.
-      - When GOOGLE_CLIENT_ID & GOOGLE_REDIRECT_URI are configured, redirects to Google's official OAuth 2.0 endpoint
-        and verifies the returned id_token & email_verified claim on the server.
-      - When GOOGLE_CLIENT_ID is not yet configured in the environment, clicking the button transparently informs
-        the administrator which environment variables (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`)
-        are required and directs users to the verified Email & Password login below.
+    ONLY when real Google OAuth 2.0 credentials (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI)
+    are configured on the server, so end users never see developer setup errors or broken buttons.
     """
     if handle_google_oauth_query_params():
-        return st.session_state.get("authenticated_user")
+        u = st.session_state.get("authenticated_user")
+        if u:
+            persist_authenticated_session(u)
+        return u
 
     if st.session_state.get("google_oauth_error"):
         st.error(st.session_state.pop("google_oauth_error"))
 
     client_id, client_secret, redirect_uri = _get_google_oauth_config()
-    oauth_configured = bool(client_id and client_secret and redirect_uri)
+    if not (client_id and client_secret and redirect_uri):
+        return None
 
-    oauth_url = ""
-    if oauth_configured:
-        oauth_params = urllib.parse.urlencode({
-            "client_id": client_id,
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "scope": "openid email profile",
-            "access_type": "online",
-            "prompt": "select_account",
-        })
-        oauth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{oauth_params}"
+    oauth_params = urllib.parse.urlencode({
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "online",
+        "prompt": "select_account",
+    })
+    oauth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{oauth_params}"
 
     widget_html = f"""
     <!DOCTYPE html>
@@ -601,6 +700,7 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
             border-radius: 10px;
             font-size: 15px;
             font-weight: 600;
+            text-decoration: none;
             cursor: pointer;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10);
             transition: all 0.15s ease;
@@ -611,50 +711,16 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
             transform: translateY(-1px);
         }}
-        .oauth-notice {{
-            display: none;
-            margin-top: 12px;
-            background: #FFFBEB;
-            border: 1px solid #F59E0B;
-            border-radius: 10px;
-            padding: 12px 14px;
-            text-align: left;
-            color: #92400E;
-            font-size: 12.5px;
-            line-height: 1.45;
-        }}
-        .oauth-notice.open {{ display: block; }}
     </style>
     </head>
     <body>
         <div class="sso-card">
             <div class="sso-title">PRODUCTION SINGLE SIGN-ON</div>
-            <button type="button" class="google-btn" id="googleSsoBtn">
+            <a href="{oauth_url}" target="_top" class="google-btn">
                 {GOOGLE_G_SVG}
                 <span>{button_label}</span>
-            </button>
-            <div class="oauth-notice" id="oauthConfigNotice">
-                <strong>🔒 Verified Google OAuth 2.0 Required:</strong><br>
-                For security, unverified typed Gmail addresses are disabled. To enable live Google OAuth redirect, configure <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, and <code>GOOGLE_REDIRECT_URI</code> in your server environment or <code>.streamlit/secrets.toml</code>.<br>
-                <em>Please sign in or create an account using your verified Email &amp; Password below.</em>
-            </div>
+            </a>
         </div>
-        <script>
-            const OAUTH_URL = {json.dumps(oauth_url)};
-            document.getElementById('googleSsoBtn').onclick = () => {{
-                if (OAUTH_URL) {{
-                    window.top.location.href = OAUTH_URL;
-                    return;
-                }}
-                const notice = document.getElementById('oauthConfigNotice');
-                notice.classList.toggle('open');
-                try {{
-                    if (window.frameElement) {{
-                        window.frameElement.style.height = notice.classList.contains('open') ? '220px' : '112px';
-                    }}
-                }} catch (e) {{}}
-            }};
-        </script>
     </body>
     </html>
     """
@@ -785,59 +851,93 @@ def render_user_header(brand_name: str = "SHR Trinity"):
     )
 
 
-def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨") -> bool:
+def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨", dark_mode: bool = False) -> bool:
     """
     Renders the modern Google SSO + Email/Password authentication & registration page.
+    Supports persistent signed session tokens across refreshes and optional dark-mode studio theming.
     Returns True if user is logged in, False otherwise.
     """
     init_auth_tables()
 
-    if "authenticated_user" in st.session_state and st.session_state["authenticated_user"]:
+    if restore_session_from_token():
         return True
 
     if handle_google_oauth_query_params():
+        u = st.session_state.get("authenticated_user")
+        if u:
+            persist_authenticated_session(u)
         return True
+
+    is_dark = dark_mode or ("MockMate" in app_title)
+    dark_css_block = (
+        """
+            html, body, [data-testid="stAppViewContainer"], .stApp {
+                background: radial-gradient(circle at 15% 10%, #111827 0%, #0B0F17 55%, #070A10 100%) !important;
+                color: #F8FAFC !important;
+            }
+            header[data-testid="stHeader"], footer, #MainMenu {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            label, .stRadio label, .stTextInput label {
+                color: #E2E8F0 !important;
+                font-weight: 600 !important;
+            }
+            div[data-baseweb="input"] > div {
+                background-color: rgba(15, 23, 42, 0.92) !important;
+                border-color: rgba(148, 163, 184, 0.25) !important;
+                color: #F8FAFC !important;
+                border-radius: 10px !important;
+            }
+            div[data-baseweb="input"] input {
+                color: #F8FAFC !important;
+                -webkit-text-fill-color: #F8FAFC !important;
+                caret-color: #38BDF8 !important;
+            }
+            div[data-testid="stRadio"] p {
+                color: #E2E8F0 !important;
+            }
+        """
+        if is_dark
+        else """
+            header[data-testid="stHeader"], footer, #MainMenu {
+                visibility: hidden !important;
+            }
+        """
+    )
 
     # High-end FinPilot / Google SaaS style custom CSS
     st.markdown(
-        """
+        f"""
         <style>
-            .auth-card {
-                background: #111827;
-                border: 1px solid #1F2937;
-                border-radius: 20px;
-                padding: 32px 36px;
-                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
-                max-width: 480px;
-                margin: 0 auto 24px auto;
-            }
-            .divider-or {
+            {dark_css_block}
+            .divider-or {{
                 display: flex;
                 align-items: center;
                 text-align: center;
-                color: #6B7280;
+                color: {'#94A3B8' if is_dark else '#6B7280'};
                 font-size: 0.78rem;
                 font-weight: 600;
                 letter-spacing: 0.05em;
                 margin: 14px 0;
-            }
-            .divider-or::before, .divider-or::after {
+            }}
+            .divider-or::before, .divider-or::after {{
                 content: '';
                 flex: 1;
-                border-bottom: 1px solid #374151;
-            }
-            .divider-or:not(:empty)::before { margin-right: .8em; }
-            .divider-or:not(:empty)::after { margin-left: .8em; }
-            .password-rules {
-                background: rgba(31, 41, 55, 0.7);
-                border: 1px solid rgba(75, 85, 99, 0.4);
-                border-radius: 8px;
+                border-bottom: 1px solid {'#334155' if is_dark else '#E2E8F0'};
+            }}
+            .divider-or:not(:empty)::before {{ margin-right: .8em; }}
+            .divider-or:not(:empty)::after {{ margin-left: .8em; }}
+            .password-rules {{
+                background: {'rgba(30, 41, 59, 0.85)' if is_dark else '#F8FAFC'};
+                border: 1px solid {'rgba(148, 163, 184, 0.22)' if is_dark else '#E2E8F0'};
+                border-radius: 10px;
                 padding: 10px 14px;
                 font-size: 0.76rem;
-                color: #9CA3AF;
+                color: {'#CBD5E1' if is_dark else '#475569'};
                 margin-top: 8px;
-                line-height: 1.45;
-            }
+                line-height: 1.5;
+            }}
         </style>
         """,
         unsafe_allow_html=True,
@@ -858,19 +958,22 @@ def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨")
             except Exception:
                 has_custom_logo = False
 
+        title_color = "#F8FAFC" if is_dark else "#1E293B"
+        sub_color = "#94A3B8" if is_dark else "#475569"
+
         if has_custom_logo:
             header_html = (
                 f'<div style="text-align: center; margin-bottom: 24px;">'
-                f'<h1 style="font-size: 1.75rem; font-weight: 800; color: #1E293B; margin: 0; letter-spacing: -0.02em;">{app_title}</h1>'
-                f'<p style="font-size: 0.92rem; color: #475569; margin-top: 6px;">{app_subtitle}</p>'
+                f'<h1 style="font-size: 1.75rem; font-weight: 800; color: {title_color}; margin: 0; letter-spacing: -0.02em;">{app_title}</h1>'
+                f'<p style="font-size: 0.92rem; color: {sub_color}; margin-top: 6px;">{app_subtitle}</p>'
                 f'</div>'
             )
         else:
             header_html = (
                 f'<div style="text-align: center; margin-bottom: 24px;">'
                 f'<div style="width: 58px; height: 58px; border-radius: 16px; background: linear-gradient(135deg, #4F46E5 0%, #06B6D4 100%); display: inline-flex; align-items: center; justify-content: center; font-size: 1.8rem; box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.5); margin-bottom: 12px;">{icon_emoji}</div>'
-                f'<h1 style="font-size: 1.75rem; font-weight: 800; color: #6366F1; margin: 0; letter-spacing: -0.02em;">{app_title}</h1>'
-                f'<p style="font-size: 0.92rem; color: #64748B; margin-top: 6px;">{app_subtitle}</p>'
+                f'<h1 style="font-size: 1.75rem; font-weight: 800; color: {title_color}; margin: 0; letter-spacing: -0.02em;">{app_title}</h1>'
+                f'<p style="font-size: 0.92rem; color: {sub_color}; margin-top: 6px;">{app_subtitle}</p>'
                 f'</div>'
             )
 
@@ -884,46 +987,45 @@ def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨")
         )
 
         st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
+        has_live_google_oauth = all(_get_google_oauth_config())
 
         if auth_tab_choice == "🚀 Sign In":
-            # 1. Direct FinPilot-style white "Sign in with Google" button
-            render_google_sso_widget(
-                context_key=f"signin_{app_title[:6]}",
-                button_label="Sign in with Google",
-            )
-
-            st.markdown('<div class="divider-or">OR SIGN IN WITH EMAIL & PASSWORD</div>', unsafe_allow_html=True)
+            if has_live_google_oauth:
+                render_google_sso_widget(
+                    context_key=f"signin_{app_title[:6]}",
+                    button_label="Sign in with Google",
+                    dark_theme=is_dark,
+                )
+                st.markdown('<div class="divider-or">OR SIGN IN WITH EMAIL & PASSWORD</div>', unsafe_allow_html=True)
 
             login_email = st.text_input("Email / Username", key="login_email_input", placeholder="name@example.com")
             login_pass = st.text_input("Password", type="password", key="login_pass_input", placeholder="••••••••")
 
-            if st.button("Sign In with Email", use_container_width=True, key="login_email_btn"):
+            if st.button("Sign In →", type="primary", use_container_width=True, key="login_email_btn"):
                 if not login_email or not login_pass:
                     st.error("Please provide both email and password.")
                 else:
                     success, msg, u_dict = authenticate_credentials(login_email, login_pass)
-                    if success:
-                        st.session_state["authenticated_user"] = u_dict
-                        st.session_state["logged_in"] = True
-                        st.session_state["username"] = u_dict["username"]
+                    if success and u_dict:
+                        persist_authenticated_session(u_dict)
                         st.success(msg)
-                        time.sleep(0.5)
+                        time.sleep(0.35)
                         st.rerun()
                     else:
                         st.error(msg)
 
         else:
-            # Create New Account tab: Direct white "Sign up with Google" button + Existing Manual Account Creation
-            render_google_sso_widget(
-                context_key=f"signup_{app_title[:6]}",
-                button_label="Sign up with Google",
-            )
-
-            st.markdown('<div class="divider-or">OR CREATE ACCOUNT WITH PASSWORD</div>', unsafe_allow_html=True)
+            if has_live_google_oauth:
+                render_google_sso_widget(
+                    context_key=f"signup_{app_title[:6]}",
+                    button_label="Sign up with Google",
+                    dark_theme=is_dark,
+                )
+                st.markdown('<div class="divider-or">OR CREATE ACCOUNT WITH PASSWORD</div>', unsafe_allow_html=True)
 
             st.markdown(
                 """
-                <div style="font-size: 0.78rem; font-weight: 700; color: #34D399; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 8px;">
+                <div style="font-size: 0.78rem; font-weight: 700; color: #10B981; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 8px;">
                     Create Your SHR Trinity Account
                 </div>
                 """,
@@ -940,8 +1042,8 @@ def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨")
                 <div class="password-rules">
                     <strong>🛡️ Password Requirements:</strong><br>
                     • At least 8 characters long<br>
-                    • Upper & lowercase letters (A-Z, a-z)<br>
-                    • At least 1 number (0-9) & 1 special character (!@#$%^&*)
+                    • Upper &amp; lowercase letters (A-Z, a-z)<br>
+                    • At least 1 number (0-9) &amp; 1 special character (!@#$%^&amp;*)
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -962,22 +1064,19 @@ def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨")
                     )
                     if success:
                         st.success(msg)
-                        # Automatically log in the user
                         _, _, u_dict = authenticate_credentials(reg_email, reg_pass)
                         if u_dict:
-                            st.session_state["authenticated_user"] = u_dict
-                            st.session_state["logged_in"] = True
-                            st.session_state["username"] = u_dict["username"]
-                            time.sleep(0.8)
+                            persist_authenticated_session(u_dict)
+                            time.sleep(0.45)
                             st.rerun()
                     else:
                         st.error(msg)
 
         # Footer sign-out / terms
         st.markdown(
-            """
-            <div style="text-align: center; font-size: 0.74rem; color: #6B7280; margin-top: 24px;">
-                🛡️ Encrypted Session Cookies &bull; CSRF Double-Submit Protected &bull; Google Single Sign-On
+            f"""
+            <div style="text-align: center; font-size: 0.74rem; color: {'#64748B' if is_dark else '#6B7280'}; margin-top: 24px;">
+                🛡️ Encrypted Signed Sessions &bull; Secured by SHR Trinity Auth
             </div>
             """,
             unsafe_allow_html=True,
