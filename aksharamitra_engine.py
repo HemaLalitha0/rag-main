@@ -956,15 +956,21 @@ def generate_personalized_remedial_plan(
     """
     Generate a customized 3-stage remedial practice plan based on the student's actual
     mispronounced and skipped words from their latest reading assessment.
+    Tier uses BOTH accuracy AND WPM vs target so a fast-but-inaccurate or
+    slow-but-accurate student is assigned the correct remedial level.
     """
     word_list = assessment_result.get("word_analysis", [])
     mis_words = [w["word"] for w in word_list if w.get("status") in ("mispronounced", "needs_work")]
     skip_words = [w["word"] for w in word_list if w.get("status") == "skipped"]
     acc = float(assessment_result.get("accuracy_pct", 85.0))
+    wpm = int(assessment_result.get("wpm", 0) or 0)
+    target_wpm = int(assessment_result.get("target_wpm", 65) or 65)
 
-    if acc < 70:
+    # Tier uses both accuracy AND pace ratio so remedial level is accurate
+    pace_ok = wpm >= int(target_wpm * 0.85)
+    if acc < 70 or (acc < 80 and not pace_ok):
         assigned_tier = "Beginner (పునాది స్థాయి)"
-    elif acc < 88:
+    elif acc < 88 or not pace_ok:
         assigned_tier = "Intermediate (మధ్యమ స్థాయి)"
     else:
         assigned_tier = "Advanced (ఉన్నత స్థాయి)"
@@ -1053,6 +1059,42 @@ def ask_reading_companion(
             return reply.strip()
     except Exception:
         pass
+
+    # Deterministic grammar/pedagogy knowledge lookup before syllable-split fallback
+    grammar_kb = [
+        (("సంయుక్తాక్షరం", "సంయుక్త", "samyuktaksharam"),
+         "📖 **సంయుక్తాక్షరం (Samyuktaksharam) అంటే ఏమిటి?**\n\n"
+         "- **నిర్వచనం:** ఒక హల్లుకు **వేరొక హల్లు** ఒత్తుగా చేరితే దానిని **సంయుక్తాక్షరం** అంటారు.\n"
+         "- **ఉదాహరణలు:** `స + ్ + త = స్త` (**పుస్తకం**), `ప + ్ + ర = ప్ర` (**ప్రగతి**), `వ + ్ + య = వ్య` (**విద్య**).\n"
+         "- **సూచన:** మొదట బేస్ హల్లును, వెంటనే ఒత్తు శబ్దాన్ని కలిపి పలకండి! 🌟"),
+        (("ద్విత్వాక్షరం", "ద్విత్వ", "dvitvakshar"),
+         "📖 **ద్విత్వాక్షరం (Dvitvaksharam) అంటే ఏమిటి?**\n\n"
+         "- **నిర్వచనం:** ఒక హల్లుకు **అదే హల్లు** ఒత్తుగా చేరితే దానిని **ద్విత్వాక్షరం** అంటారు.\n"
+         "- **ఉదాహరణలు:** `మ + ్ + మ = మ్మ` (**అమ్మ**), `క + ్ + క = క్క` (**అక్క**), `ట + ్ + ట = ట్ట` (**చెట్టు**).\n"
+         "- **సూచన:** ఆ అక్షరాన్ని కొంచెం గట్టిగా నొక్కి పలకడం సాధన చేయండి! 🌟"),
+        (("గుణింతం", "గుణింతాలు", "gunintham"),
+         "📖 **గుణింతం (Gunintham) అంటే ఏమిటి?**\n\n"
+         "- **నిర్వచనం:** ఒక హల్లు (క, గ, చ...) తో అచ్చుల గుర్తులు (ా, ి, ీ, ు, ూ, ె, ే...) కలిసినప్పుడు ఏర్పడే అక్షర శ్రేణిని **గుణింతం** అంటారు.\n"
+         "- **ఉదాహరణ:** `క, కా, కి, కీ, కు, కూ, కృ, కె, కే, కై, కొ, కో, కౌ, కం, కః`.\n"
+         "- **సూచన:** Akshara & Phonics Lab లోని Interactive Guninthalu Generator లో ఏ హల్లునైనా ఎంచుకుని చూడండి! 🌟"),
+        (("అచ్చులు", "achulu", "vowel"),
+         "📖 **అచ్చులు (Achulu - Vowels):**\n\n"
+         "- స్వతంత్రంగా పలకగల అక్షరాలను **అచ్చులు** అంటారు (`అ` నుండి `అః` వరకు 16 అక్షరాలు).\n"
+         "- ఇందులో హ్రస్వాలు (Short: అ, ఇ, ఉ, ఎ, ఒ), దీర్ఘాలు (Long: ఆ, ఈ, ఊ, ఏ, ఓ) ఉంటాయి. 🌟"),
+        (("హల్లులు", "మహాప్రాణ", "hallulu", "mahaprana"),
+         "📖 **హల్లులు & మహాప్రాణాక్షరాలు:**\n\n"
+         "- అచ్చుల సహాయంతో పలికే అక్షరాలు **హల్లులు** (`క` నుండి `ఱ` వరకు 36).\n"
+         "- **మహాప్రాణాలు:** ఎక్కువ ఊపిరితో పలికే అక్షరాలు — `ఖ, ఘ, ఛ, ఝ, ఠ, ఢ, థ, ధ, ఫ, భ, ష, హ`. 🌟"),
+        (("syllable", "phonics", "digraph"),
+         "📖 **Phonics & Syllables Guide:**\n\n"
+         "- A **syllable** is a single beat of sound in a word containing one vowel sound (e.g., `wa-ter` has 2 syllables).\n"
+         "- A **digraph** is two letters making one sound (e.g., `sh` in *ship*, `ch` in *chair*, `th` in *think*).\n"
+         "- Tip: Clap once per syllable while reading slowly! 🌟"),
+    ]
+    q_lower = q_clean.lower()
+    for keys, answer_md in grammar_kb:
+        if any(k in q_lower or k in q_clean for k in keys):
+            return answer_md
 
     # Deterministic linguistic analysis fallback if LLM is offline
     has_telugu = any(0x0C00 <= ord(c) <= 0x0C7F for c in q_clean)

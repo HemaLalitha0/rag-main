@@ -707,7 +707,7 @@ def render_student_dashboard():
         with lang_cols[0]:
             is_telugu = st.session_state["selected_language"] == "Telugu"
             if st.button(
-                "🇮🇳 తెలుగు (Telugu)\n\nమాతృభాష పఠనం",
+                "🅰️ తెలుగు (Telugu)\n\nమాతృభాష పఠనం",
                 key="btn_lang_te",
                 type="primary" if is_telugu else "secondary",
                 use_container_width=True,
@@ -717,7 +717,7 @@ def render_student_dashboard():
         with lang_cols[1]:
             is_eng = st.session_state["selected_language"] == "English"
             if st.button(
-                "🇬🇧 English\n\nSecond Language Fluency",
+                "🔤 English\n\nSecond Language Fluency",
                 key="btn_lang_en",
                 type="primary" if is_eng else "secondary",
                 use_container_width=True,
@@ -811,12 +811,7 @@ def render_student_dashboard():
             "Accuracy": f"{acc_val}%",
             "Status": st_lbl,
         })
-    recent_history.extend([
-        {"Date": "17 Nov 2026", "Language": "Telugu", "Passage": "గోదావరి నది ప్రవాహం", "Grade": "Class 4", "Score": "89/100", "WPM": 76, "Accuracy": "90.9%", "Status": "Proficient"},
-        {"Date": "10 Nov 2026", "Language": "Telugu", "Passage": "మన తోటలోని పూలు", "Grade": "Class 4", "Score": "92/100", "WPM": 72, "Accuracy": "94.0%", "Status": "Advanced"},
-        {"Date": "03 Nov 2026", "Language": "English", "Passage": "A Sunny Morning", "Grade": "Class 4", "Score": "85/100", "WPM": 68, "Accuracy": "88.2%", "Status": "Proficient"},
-    ])
-    st.dataframe(pd.DataFrame(recent_history), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(recent_history) if recent_history else pd.DataFrame(columns=["Date", "Language", "Passage", "Grade", "Score", "WPM", "Accuracy", "Status"]), use_container_width=True, hide_index=True)
 
 
 # ============================================================================
@@ -1011,6 +1006,7 @@ def render_reading_assessment():
                         language=lang,
                     )
                     st.session_state["live_eval_result"] = eval_res
+                    st.session_state["last_assessment_used_mic"] = True
                     engine.save_reading_assessment_to_db(
                         student_id=student["student_id"],
                         student_name=student["name"],
@@ -1055,6 +1051,7 @@ def render_reading_assessment():
                 language=lang,
             )
             st.session_state["live_eval_result"] = eval_res
+            st.session_state["last_assessment_used_mic"] = False
             engine.save_reading_assessment_to_db(
                 student_id=student["student_id"],
                 student_name=student["name"],
@@ -1572,11 +1569,11 @@ def render_assessment_results():
 
                 <div style="margin-bottom: 10px;">
                     <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 0.9rem;">
-                        <span style="color: #1d4ed8;">🔵 Repeated Words</span>
-                        <span><b>{rep}</b> / {total} ({round(rep/total*100, 1)}%)</span>
+                        <span style="color: #1d4ed8;">🔵 Extra / Repeated Words (అదనపు పదాలు)</span>
+                        <span><b>+{rep}</b> insertion(s)</span>
                     </div>
-                    <div style="background: #e2e8f0; height: 10px; border-radius: 6px; overflow: hidden; margin-top: 4px;">
-                        <div style="background: #3b82f6; width: {rep/total*100}%; height: 100%;"></div>
+                    <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">
+                        Extra spoken words beyond the {total} reference words (counted separately from the 100% reference breakdown).
                     </div>
                 </div>
             </div>
@@ -1585,13 +1582,22 @@ def render_assessment_results():
 
     with col_chart:
         st.markdown("#### 📈 Benchmark Comparison (Student vs Benchmarks)")
-        benchmark_df = pd.DataFrame({
-            "Metric": ["Accuracy (%)", "Pronunciation", "Fluency", "Speed (WPM)"],
-            "Student Score": [metrics["accuracy_pct"], metrics["pronunciation_score"], metrics["fluency_score"], metrics["wpm"]],
-            "State Benchmark": [85.0, 80.0, 82.0, passage["target_wpm"]],
-            "Class Average": [82.5, 78.0, 80.0, 68.0],
+        # Split percentage metrics and WPM into separate charts to avoid mixing units on one axis
+        pct_df = pd.DataFrame({
+            "Metric": ["Accuracy (%)", "Pronunciation", "Fluency"],
+            "Student Score": [metrics["accuracy_pct"], metrics["pronunciation_score"], metrics["fluency_score"]],
+            "State Benchmark": [85.0, 80.0, 82.0],
+            "Class Average": [82.5, 78.0, 80.0],
         }).set_index("Metric")
-        st.bar_chart(benchmark_df, height=240)
+        st.bar_chart(pct_df, height=200)
+
+        wpm_df = pd.DataFrame({
+            "Metric": ["Speed (WPM)"],
+            "Student": [metrics["wpm"]],
+            "Target": [passage["target_wpm"]],
+            "Class Avg": [68.0],
+        }).set_index("Metric")
+        st.bar_chart(wpm_df, height=140)
 
     # Personalized Improvement Suggestions + Automated Remedial Drill Generator
     st.markdown("<br>", unsafe_allow_html=True)
@@ -1621,6 +1627,12 @@ def render_assessment_results():
     st.markdown("<br>", unsafe_allow_html=True)
 
     # Genuine Printable Student Achievement Certificate (AM-7)
+    # Only show certificate when the assessment used real microphone audio (not pre-filled transcript)
+    _mic_was_used = bool(
+        st.session_state.get("last_assessment_used_mic")
+        or st.session_state.get("recorded_student_audio_bytes")
+    )
+    _has_real_assessment = _mic_was_used
     gam_cert = engine.get_student_gamification_profile(student["student_id"], student)
     completion_date_str = datetime.utcnow().strftime("%d %b %Y")
     earned_badges_list = gam_cert.get("badges", ["First Step Reader", "Bilingual Explorer"])
@@ -1635,7 +1647,10 @@ def render_assessment_results():
     )
 
     st.markdown("### 🏆 Official Printable Student Achievement Certificate (ప్రశంసా పత్రం)")
-    with st.expander("📜 View & Print Official AksharaMitra Reading Achievement Certificate", expanded=True):
+    if not _has_real_assessment:
+        st.info("🎙️ **Certificate available after completing a live microphone reading assessment.** Use the **Record & Assess** button above to record your voice — the certificate is issued based on your actual spoken reading performance.")
+    else:
+     with st.expander("📜 View & Print Official AksharaMitra Reading Achievement Certificate", expanded=True):
         cert_preview_html = f"""
         <div id="akshara-certificate-card" style="background: linear-gradient(135deg, #fffbeb 0%, #ffffff 50%, #f0fdf4 100%); border: 4px double #1e40af; border-radius: 18px; padding: 28px 34px; text-align: center; box-shadow: 0 10px 28px rgba(30, 64, 175, 0.10); position: relative;">
             <div style="font-size: 0.8rem; font-weight: 800; color: #0d9488; letter-spacing: 0.14em; text-transform: uppercase;">
@@ -1830,7 +1845,7 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="ecr-card" style="border-top: 4px solid #1e3a8a;">
-                <div class="ecr-card-header">🇮🇳 Telugu Medium Performance</div>
+                <div class="ecr-card-header">🅰️ Telugu Medium Performance</div>
                 <div style="display: flex; justify-content: space-around; margin: 16px 0; text-align: center;">
                     <div>
                         <div style="font-size: 1.8rem; font-weight: 800; color: #1e3a8a;">{kpi['telugu_avg_score']}%</div>
@@ -1857,7 +1872,7 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="ecr-card" style="border-top: 4px solid #0d9488;">
-                <div class="ecr-card-header">🇬🇧 English Second Language Performance</div>
+                <div class="ecr-card-header">🔤 English Second Language Performance</div>
                 <div style="display: flex; justify-content: space-around; margin: 16px 0; text-align: center;">
                     <div>
                         <div style="font-size: 1.8rem; font-weight: 800; color: #1e3a8a;">{kpi['english_avg_score']}%</div>
@@ -1885,12 +1900,22 @@ def render_teacher_dashboard():
     st.markdown("### 📊 Grade-Wise Performance Analytics (Classes 1–10)")
 
     grade_df = pd.DataFrame(data.GRADE_WISE_PERFORMANCE)
+    # Sort numerically by grade number so chart shows Class 1 → 2 → … → 10 (not alphabetical)
+    grade_df["_grade_num"] = grade_df["grade"].str.extract(r"(\d+)").astype(int)
+    grade_df = grade_df.sort_values("_grade_num").drop(columns=["_grade_num"]).reset_index(drop=True)
 
     tab_chart, tab_table = st.tabs(["📈 Grade Performance Graph", "📋 Comprehensive Grade Data Table"])
     with tab_chart:
-        chart_data = grade_df.set_index("grade")[["telugu_score", "english_score", "avg_wpm"]]
-        chart_data.columns = ["Telugu Score (%)", "English Score (%)", "Average WPM"]
-        st.line_chart(chart_data, height=280)
+        # Split % scores and WPM into separate charts to avoid mixing units
+        score_data = grade_df.set_index("grade")[["telugu_score", "english_score"]]
+        score_data.columns = ["Telugu Score (%)", "English Score (%)"]
+        st.markdown("##### Score Comparison (%)")
+        st.line_chart(score_data, height=220)
+
+        wpm_data = grade_df.set_index("grade")[["avg_wpm"]]
+        wpm_data.columns = ["Average WPM"]
+        st.markdown("##### Reading Speed (WPM)")
+        st.line_chart(wpm_data, height=180)
 
     with tab_table:
         st.dataframe(
@@ -1992,7 +2017,7 @@ def render_teacher_dashboard():
 
     # Individual Student Progress Tracker
     st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("### 📈 Individual Student Progress Tracking (విదార్థి పురోగతి ట్రాకింగ్)")
+    st.markdown("### 📈 Individual Student Progress Tracking (విద్యార్థి పురోగతి ట్రాకింగ్)")
 
     student_options = {r["student_id"]: f"{r['name']} ({r['grade']})" for r in data.TEACHER_STUDENT_RECORDS}
     selected_tid = st.selectbox(
@@ -2112,8 +2137,8 @@ def render_akshara_phonics_lab():
     )
 
     tab_te, tab_en, tab_kb, tab_coach = st.tabs([
-        "🇮🇳 1. Telugu Akshara Intelligence",
-        "🇬🇧 2. English Phonics & Word Decoding",
+        "🅰️ 1. Telugu Akshara Intelligence",
+        "🔤 2. English Phonics & Word Decoding",
         "⌨️ 3. Telugu Virtual Akshara Keyboard",
         "🎙️ 4. AI Pronunciation Coach",
     ])
@@ -2128,7 +2153,9 @@ def render_akshara_phonics_lab():
             st.markdown("##### హల్లులు & మహాప్రాణాక్షరాలు (Hallulu & Mahapranalu)")
             only_maha = st.checkbox("Show only Mahapranalu (మహాప్రాణాక్షరాలు: ఖ, ఘ, ఛ, ఝ, ఠ, ఢ, థ, ధ, ఫ, భ, ష, హ)", value=False)
             h_list = [h for h in engine.TELUGU_HALLULU if (not only_maha or h["is_mahaprana"])]
-            st.dataframe(pd.DataFrame(h_list), use_container_width=True, hide_index=True, height=260)
+            # Rename raw DB column to user-friendly header
+            h_df = pd.DataFrame(h_list).rename(columns={"is_mahaprana": "Aspirated (మహాప్రాణ)"})
+            st.dataframe(h_df, use_container_width=True, hide_index=True, height=260)
 
         st.markdown("---")
         g_col1, g_col2 = st.columns([1, 1], gap="large")
@@ -2161,7 +2188,7 @@ def render_akshara_phonics_lab():
                 st.dataframe(pd.DataFrame(seg_res), use_container_width=True, hide_index=True)
 
     with tab_en:
-        st.markdown("#### 🇬🇧 English Phonics, Sound Blending & Syllable Decoder")
+        st.markdown("#### 🔤 English Phonics, Sound Blending & Syllable Decoder")
         p_col1, p_col2 = st.columns([1.1, 1], gap="large")
         with p_col1:
             for cat_name, items in engine.ENGLISH_PHONICS_CATEGORIES.items():

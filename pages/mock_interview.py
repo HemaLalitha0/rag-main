@@ -88,7 +88,7 @@ def init_interview_session_state():
         "interview_state": InterviewState.SETUP,
         "candidate_profile": None,
         "interview_plan": None,
-        "interview_mode": InterviewMode.VIDEO,
+        "interview_mode": InterviewMode.AUDIO,
         "selected_voice_name": "Manideep",
         "selected_voice_id": VOICEBOX_PROFILES["Manideep"],
         "resume_filename": "",
@@ -588,7 +588,7 @@ if st.session_state.interview_state == InterviewState.SETUP:
         with c_mode:
             studio_mode = st.selectbox(
                 "Camera Mode",
-                options=["Video + Audio", "Audio Only"],
+                options=["Audio Only", "Video + Audio"],
                 index=0,
             )
             enable_video = studio_mode == "Video + Audio"

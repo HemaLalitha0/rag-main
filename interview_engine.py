@@ -180,12 +180,15 @@ def _build_fallback_question_bank(profile: CandidateProfile, num_questions: int)
     itype = profile.interview_type
     diff = profile.difficulty_tier
     skills = profile.skills or ["Core Domain Architecture", "Problem Solving", "Production Best Practices"]
+    # Fix article grammar: "a AI ..." → "an AI ...", "a Engineer..." etc.
+    _vowels = "AEIOU"
+    _article = "an" if role and role[0].upper() in _vowels else "a"
 
     templates = [
         (
-            f"Can you walk me through your background and explain your hands-on experience with core tools and workflows as a {role}?",
+            f"Can you walk me through your background and explain your hands-on experience with core tools and workflows as {_article} {role}?",
             ["Domain Experience", "Technical Foundations"],
-            ["Core frameworks/tools used", "Real-world project context", "Measurable impact"],
+            ["Relevant tools and workflows", "Real-world project context", "Measurable impact"],
             f"Provide a structured overview of experience relevant to {role}, highlighting specific technologies, workflows, and measurable outcomes.",
         ),
         (
@@ -195,7 +198,7 @@ def _build_fallback_question_bank(profile: CandidateProfile, num_questions: int)
             "Use the STAR framework: define the Situation and Task, detail the diagnostic and engineering Actions taken, and quantify the Result.",
         ),
         (
-            f"When designing or executing a high-impact deliverable as a {role}, how do you ensure quality, scalability, and reliability under tight deadlines?",
+            f"When designing or executing a high-impact deliverable as {_article} {role}, how do you ensure quality, scalability, and reliability under tight deadlines?",
             ["Quality Assurance", "Scalability", "Reliability"],
             ["Testing/validation strategy", "Performance optimization", "Risk mitigation"],
             "Explain validation protocols, automated checks or review processes, bottleneck mitigation, and monitoring in production.",
@@ -225,7 +228,7 @@ def _build_fallback_question_bank(profile: CandidateProfile, num_questions: int)
             "Explain the differing perspectives, how you used objective criteria or prototypes to align the team, and the resulting success.",
         ),
         (
-            f"What security, compliance, or data-integrity best practices do you consider non-negotiable when working as a {role}?",
+            f"What security, compliance, or data-integrity best practices do you consider non-negotiable when working as {_article} {role}?",
             ["Security & Governance", "Data Integrity", "Risk Management"],
             ["Access control & validation", "Data protection", "Auditability & error handling"],
             "Outline defense-in-depth practices, input validation, least-privilege principles, and compliance verification.",
@@ -495,9 +498,9 @@ def _heuristic_rubric_evaluation(
 
     # If the answer has zero overlap with the question AND zero practical markers, score it low as Incorrect
     if q_overlap == 0.0 and c_overlap == 0.0 and practical_hits == 0:
-        overall = 24.0
+        overall = 20.0
         status = "Incorrect"
-        tech_raw, relevance_raw, problem_raw = 20.0, 22.0, 20.0
+        tech_raw, relevance_raw, problem_raw, comm_raw = 18.0, 20.0, 18.0, min(comm_raw, 32.0)
     else:
         overall = round((tech_raw * 0.35) + (relevance_raw * 0.25) + (problem_raw * 0.25) + (comm_raw * 0.15), 1)
         if overall >= 68.0:
@@ -506,6 +509,7 @@ def _heuristic_rubric_evaluation(
             status = "Partially Answered"
         else:
             status = "Incorrect"
+            comm_raw = min(comm_raw, 38.0)
 
     matched_concepts = [
         c for c in (question.expected_concepts or [])
@@ -516,15 +520,32 @@ def _heuristic_rubric_evaluation(
     ]
 
     strengths = []
-    if matched_concepts:
-        strengths.append(f"Addressed key expected concepts: {', '.join(matched_concepts[:3])}.")
-    if practical_hits >= 2:
-        strengths.append("Grounded the response with concrete technical/practical implementation details.")
-    if word_count >= 25 and not strengths:
-        strengths.append("Provided a structured and clear verbal explanation.")
+    if status != "Incorrect":
+        if matched_concepts:
+            strengths.append(f"Addressed key expected concepts: {', '.join(matched_concepts[:3])}.")
+        if practical_hits >= 2:
+            strengths.append("Grounded the response with concrete technical/practical implementation details.")
+        if word_count >= 25 and not strengths:
+            strengths.append("Provided a structured and clear verbal explanation.")
 
     if not missing_concepts and status != "Answered":
         missing_concepts = ["Could expand with deeper architectural trade-offs and quantifiable outcomes."]
+
+    if status == "Incorrect":
+        feedback_msg = (
+            f"The response did not directly answer the question. Focus on addressing: "
+            f"{', '.join(missing_concepts[:2]) if missing_concepts else 'relevant technical context and concrete examples'}."
+        )
+    elif status == "Partially Answered":
+        feedback_msg = (
+            f"Partially addressed the prompt. To strengthen your answer, elaborate on "
+            f"{', '.join(missing_concepts[:2]) if missing_concepts else 'measurable production metrics and edge-case trade-offs'}."
+        )
+    else:
+        feedback_msg = (
+            f"Good coverage of the prompt. To strengthen your answer further, elaborate on "
+            f"{', '.join(missing_concepts[:2]) if missing_concepts else 'measurable production metrics and edge-case trade-offs'}."
+        )
 
     return AnswerEvaluation(
         question_id=question.id,
@@ -541,10 +562,7 @@ def _heuristic_rubric_evaluation(
         delivery_analytics=delivery_stats,
         strengths=strengths,
         missing_or_incorrect=missing_concepts,
-        improvement_feedback=(
-            f"Good coverage of the prompt. To strengthen your answer further, elaborate on "
-            f"{', '.join(missing_concepts[:2]) if missing_concepts else 'measurable production metrics and edge-case trade-offs'}."
-        ),
+        improvement_feedback=feedback_msg,
         suggested_ideal_outline=question.sample_ideal_answer or (
             f"Cover {', '.join(question.expected_concepts or ['core concepts'])}, practical implementation steps, and measurable results."
         ),
@@ -1054,12 +1072,22 @@ Return ONLY valid JSON:
         "Engaged directly with the answered interview prompts.",
         "Communicated relevant domain examples clearly.",
     ]
-    weaknesses = parsed_sum.get("weaknesses") or collected_weaknesses[:4] or [
+    # Deduplicate weaknesses: strip generic fallback checklist strings that duplicate expected_concepts verbatim
+    _generic_checklist = {"Core frameworks/tools used", "Real-world project context", "Measurable impact"}
+    _raw_weaknesses = parsed_sum.get("weaknesses") or collected_weaknesses[:4] or [
         "Some responses could include deeper architectural trade-offs and measurable outcomes.",
     ]
-    missing_concepts = parsed_sum.get("missing_concepts") or all_missing_concepts[:6] or [
+    weaknesses = [w for w in _raw_weaknesses if w not in _generic_checklist]
+    if not weaknesses:
+        weaknesses = ["Some responses could include deeper architectural trade-offs and measurable outcomes."]
+
+    # Build missing_concepts from LLM or collected gaps — deduplicate against weaknesses
+    _raw_missing = parsed_sum.get("missing_concepts") or all_missing_concepts[:6] or [
         f"Advanced {profile.target_role} edge-case handling and quantifiable metrics"
     ]
+    missing_concepts = [c for c in _raw_missing if c not in _generic_checklist and c not in weaknesses]
+    if not missing_concepts:
+        missing_concepts = [f"Advanced {profile.target_role} edge-case handling and quantifiable metrics"]
     improvements = parsed_sum.get("areas_for_improvement") or [
         "Structure answers with clear context, technical actions taken, and measurable impact.",
         f"Address all expected domain concepts for {profile.target_role} systematically.",
