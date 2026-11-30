@@ -9,6 +9,8 @@ Provides:
    - High-contrast Active Speaker Highlight vs. Silent Participant state
    - Real-time word-synchronized Live Subtitles showing who is speaking and the exact spoken words.
 """
+import html
+import json
 import streamlit.components.v1 as components
 
 def render_camera_preview(height: int = 240, enable_video: bool = True):
@@ -295,13 +297,26 @@ def render_interview_stage(
     candidate_border = "#10B981" if active_speaker == "candidate" else "rgba(148, 163, 184, 0.14)"
     candidate_glow = "0 0 0 3px rgba(16, 185, 129, 0.45), 0 22px 50px -6px rgba(16, 185, 129, 0.65)" if active_speaker == "candidate" else "0 10px 30px -10px rgba(0,0,0,0.5)"
 
-    escaped_interviewer = interviewer_name.replace('"', '&quot;').replace("'", "&#39;")
-    escaped_candidate = (candidate_name or "Candidate").replace('"', '&quot;').replace("'", "&#39;")
-    escaped_role = (role_title or "Professional Role").replace('"', '&quot;').replace("'", "&#39;")
-    escaped_company = (company_context or "Live Evaluation").replace('"', '&quot;').replace("'", "&#39;")
-    escaped_category = (question_category or "Competency Assessment").replace('"', '&quot;').replace("'", "&#39;")
-    escaped_question = (current_question or "").replace('"', '&quot;').replace("'", "&#39;")
-    escaped_transcription = (transcription_text or "").replace('"', '&quot;').replace("'", "&#39;")
+    clean_interviewer = html.unescape(str(interviewer_name or "Manideep")).strip()
+    clean_candidate = html.unescape(str(candidate_name or "Candidate")).strip()
+    clean_role = html.unescape(str(role_title or "Professional Role")).strip()
+    clean_company = html.unescape(str(company_context or "Live Evaluation")).strip()
+    clean_category = html.unescape(str(question_category or "Competency Assessment")).strip()
+    clean_question = html.unescape(str(current_question or "")).strip()
+    clean_transcription = html.unescape(str(transcription_text or "")).strip()
+
+    escaped_interviewer = html.escape(clean_interviewer, quote=True)
+    escaped_candidate = html.escape(clean_candidate, quote=True)
+    escaped_role = html.escape(clean_role, quote=True)
+    escaped_company = html.escape(clean_company, quote=True)
+    escaped_category = html.escape(clean_category, quote=True)
+    escaped_question = html.escape(clean_question, quote=True)
+    escaped_transcription = html.escape(clean_transcription, quote=True)
+
+    js_interviewer = json.dumps(clean_interviewer, ensure_ascii=False)
+    js_candidate = json.dumps(clean_candidate, ensure_ascii=False)
+    js_audio_b64 = json.dumps(str(audio_base64 or ""), ensure_ascii=False)
+    js_prompt_text = json.dumps(clean_question, ensure_ascii=False)
 
     interviewer_badge_text = "🎙️ SPEAKING" if active_speaker == "interviewer" else "🔇 SILENT (LISTENING)"
     candidate_badge_text = "🎙️ SPEAKING" if active_speaker == "candidate" else ("🔇 SILENT (LISTENING)" if active_speaker == "interviewer" else "🎤 YOUR TURN — SPEAK NOW")
@@ -718,7 +733,7 @@ def render_interview_stage(
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <div style="display: inline-flex; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 7px; padding: 2px;">
                         <button id="flt-ALL" onclick="setLogSpeakerFilter('ALL')" style="background: rgba(99, 102, 241, 0.3); color: #E0E7FF; border: none; font-size: 0.66rem; font-weight: 700; padding: 3px 8px; border-radius: 5px; cursor: pointer;">ALL</button>
-                        <button id="flt-SYNA" onclick="setLogSpeakerFilter('SYNA')" style="background: transparent; color: #94A3B8; border: none; font-size: 0.66rem; font-weight: 700; padding: 3px 8px; border-radius: 5px; cursor: pointer;">SYNA</button>
+                        <button id="flt-SYNA" onclick="setLogSpeakerFilter('SYNA')" style="background: transparent; color: #94A3B8; border: none; font-size: 0.66rem; font-weight: 700; padding: 3px 8px; border-radius: 5px; cursor: pointer;">INTERVIEWER</button>
                         <button id="flt-CANDIDATE" onclick="setLogSpeakerFilter('CANDIDATE')" style="background: transparent; color: #94A3B8; border: none; font-size: 0.66rem; font-weight: 700; padding: 3px 8px; border-radius: 5px; cursor: pointer;">CANDIDATE</button>
                         <button id="flt-SYSTEM" onclick="setLogSpeakerFilter('SYSTEM')" style="background: transparent; color: #94A3B8; border: none; font-size: 0.66rem; font-weight: 700; padding: 3px 8px; border-radius: 5px; cursor: pointer;">SYSTEM</button>
                     </div>
@@ -785,10 +800,20 @@ def render_interview_stage(
         const _PARENT_ORIGIN = (window.parent && window.parent.location && window.parent.location.origin) ? window.parent.location.origin : window.location.origin;
         const _IS_LOCAL_DEV = (_PARENT_ORIGIN.includes("127.0.0.1") || _PARENT_ORIGIN.includes("localhost"));
         const BRIDGE_BASE_URL = _IS_LOCAL_DEV ? "http://127.0.0.1:8765" : (_PARENT_ORIGIN + "/api/bridge");
-        const INTERVIEWER_NAME = "{escaped_interviewer}";
-        const CANDIDATE_NAME = "{escaped_candidate}";
-        const INITIAL_AUDIO_B64 = "{audio_base64}";
-        const INITIAL_PROMPT_TEXT = "{escaped_question}";
+        const INTERVIEWER_NAME = {js_interviewer};
+        const CANDIDATE_NAME = {js_candidate};
+        const INITIAL_AUDIO_B64 = {js_audio_b64};
+        const INITIAL_PROMPT_TEXT = {js_prompt_text};
+
+        function decodeHtmlEntities(str) {{
+            if (!str) return "";
+            return String(str)
+                .replace(/&#39;/g, "'")
+                .replace(/&#x27;/gi, "'")
+                .replace(/&apos;/gi, "'")
+                .replace(/&quot;/gi, '"')
+                .replace(/&amp;/gi, "&");
+        }}
 
         let stageStream = null;
         let stageVideo = document.getElementById("stage-webcam");
@@ -906,17 +931,19 @@ def render_interview_stage(
         }}, 1000);
 
         function renderSynchronizedInterviewerWords(fullText, progressRatio) {{
-            if (!fullText) return "";
-            const words = fullText.trim().split(/\\s+/);
+            const cleanFull = decodeHtmlEntities(fullText);
+            if (!cleanFull) return "";
+            const words = cleanFull.trim().split(/\\s+/);
             if (words.length === 0) return "";
             const activeIdx = Math.min(words.length - 1, Math.max(0, Math.floor(progressRatio * words.length)));
             return words.map((w, idx) => {{
+                const safeW = escapeHtmlText(w);
                 if (idx === activeIdx) {{
-                    return `<span class="spoken-word-active">${{w}}</span>`;
+                    return `<span class="spoken-word-active">${{safeW}}</span>`;
                 }} else if (idx < activeIdx) {{
-                    return `<span class="spoken-word-past">${{w}}</span>`;
+                    return `<span class="spoken-word-past">${{safeW}}</span>`;
                 }} else {{
-                    return `<span class="spoken-word-future">${{w}}</span>`;
+                    return `<span class="spoken-word-future">${{safeW}}</span>`;
                 }}
             }}).join(" ");
         }}
@@ -966,7 +993,7 @@ def render_interview_stage(
                 }}
 
                 // Update Unified Subtitles Bar for Interviewer
-                let spoken = activeText || currentInterviewerText || "";
+                let spoken = decodeHtmlEntities(activeText || currentInterviewerText || "");
                 if (interviewerLiveCaption && spoken) {{
                     interviewerLiveCaption.innerText = spoken;
                 }}
@@ -1485,7 +1512,7 @@ def render_interview_stage(
 
         function escapeHtmlText(str) {{
             if (str === null || str === undefined) return "";
-            return String(str)
+            return decodeHtmlEntities(String(str))
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")
@@ -1619,8 +1646,10 @@ def render_interview_stage(
                 const st = row.status || "SUCCESS";
 
                 let spBadgeStyle = "background: rgba(148, 163, 184, 0.16); color: #CBD5E1; border: 1px solid rgba(148, 163, 184, 0.3);";
-                if (sp === "SYNA") {{
+                let spDisplayLabel = sp;
+                if (sp === "SYNA" || sp === "INTERVIEWER") {{
                     spBadgeStyle = "background: rgba(99, 102, 241, 0.22); color: #C7D2FE; border: 1px solid rgba(99, 102, 241, 0.45);";
+                    spDisplayLabel = (INTERVIEWER_NAME || "INTERVIEWER").toUpperCase();
                 }} else if (sp === "CANDIDATE") {{
                     spBadgeStyle = "background: rgba(16, 185, 129, 0.22); color: #A7F3D0; border: 1px solid rgba(16, 185, 129, 0.45);";
                 }}
@@ -1646,7 +1675,7 @@ def render_interview_stage(
                         <td style="padding: 6px 10px; font-family: 'JetBrains Mono', monospace; font-size: 0.69rem; color: #94A3B8; white-space: nowrap;">${{escapeHtmlText(row.timestamp || "")}}</td>
                         <td style="padding: 6px 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.69rem; color: #64748B; white-space: nowrap;">${{escapeHtmlText(row.elapsed || "00:00")}}</td>
                         <td style="padding: 6px 8px; white-space: nowrap;">
-                            <span style="${{spBadgeStyle}} font-family: 'JetBrains Mono', monospace; font-size: 0.63rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">${{escapeHtmlText(sp)}}</span>
+                            <span style="${{spBadgeStyle}} font-family: 'JetBrains Mono', monospace; font-size: 0.63rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">${{escapeHtmlText(spDisplayLabel)}}</span>
                         </td>
                         <td style="padding: 6px 10px; font-weight: 600; color: #F1F5F9; white-space: nowrap;">${{escapeHtmlText(row.event || "")}}</td>
                         <td style="padding: 6px 10px; color: #CBD5E1; line-height: 1.35; word-break: break-word;">${{escapeHtmlText(displayContent)}}</td>
@@ -1767,7 +1796,7 @@ def render_interview_stage(
             }}
             lastPlayedAudioHash = hash;
 
-            let spokenText = subtitleText || currentInterviewerText || "";
+            let spokenText = decodeHtmlEntities(subtitleText || currentInterviewerText || "");
             currentInterviewerText = spokenText;
             if (stagePrompt && spokenText) {{
                 stagePrompt.innerText = spokenText;
@@ -1897,12 +1926,15 @@ def render_interview_stage(
                 stageQuestionContext.innerText = state.current_category;
             }}
 
-            if (state.subtitles && stagePrompt && state.subtitles !== lastPromptText) {{
-                lastPromptText = state.subtitles;
-                currentInterviewerText = state.subtitles;
-                stagePrompt.innerText = state.subtitles;
-                if (isSynaSpeaking || state.active_speaker === "syna" || forcePlayNewTurn) {{
-                    setVisualSpeakerState("interviewer", state.subtitles);
+            if (state.subtitles && stagePrompt) {{
+                const cleanSub = decodeHtmlEntities(state.subtitles);
+                if (cleanSub !== lastPromptText) {{
+                    lastPromptText = cleanSub;
+                    currentInterviewerText = cleanSub;
+                    stagePrompt.innerText = cleanSub;
+                    if (isSynaSpeaking || state.active_speaker === "syna" || forcePlayNewTurn) {{
+                        setVisualSpeakerState("interviewer", cleanSub);
+                    }}
                 }}
             }}
 

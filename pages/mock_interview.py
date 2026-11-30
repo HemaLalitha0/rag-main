@@ -64,9 +64,11 @@ from audio_service import (
     PERMANENT_VOICE_DESCRIPTIONS,
 )
 from report_exporter import export_report_to_pdf
+import auth_guard
 import video_components
 importlib.reload(video_components)
 from video_components import render_interview_stage
+import streamlit.components.v1 as components
 from interview_bridge_server import (
     start_interview_bridge_server,
     reset_live_session,
@@ -76,21 +78,6 @@ from interview_bridge_server import (
 
 # Start local WebRTC / VAD audio bridge server on port 8765
 start_interview_bridge_server()
-
-# =====================================================================
-# 0. AUTHENTICATION GATE (GOOGLE SINGLE SIGN-ON & CREATE ACCOUNT)
-# =====================================================================
-import auth_guard
-importlib.reload(auth_guard)
-from auth_guard import render_auth_page, render_user_header
-
-_is_mockmate_authenticated = render_auth_page(
-    app_title="Sign in to MockMate AI",
-    app_subtitle="Access the AI Mock Interview Studio, personalized resume grounding, and executive rubric analytics.",
-    icon_emoji="🎙️",
-)
-if not _is_mockmate_authenticated:
-    st.stop()
 
 
 # =====================================================================
@@ -114,6 +101,8 @@ def init_interview_session_state():
         "duration_minutes": 30,
         "voice_preview_b64": "",
         "voice_preview_name": "",
+        "voice_preview_autoplay_token": 0,
+        "viewing_historical_report": False,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -252,16 +241,20 @@ st.markdown(
             border-color: rgba(148, 163, 184, 0.4) !important;
         }}
 
-        /* Hide the internal End Call bridge button during active interview */
+        /* Completely hide the internal End Call bridge button container during active interview (MM-5) */
+        div:has(> .hidden-hangup-trigger),
+        div:has(> .hidden-hangup-trigger) + div.stButton,
         .hidden-hangup-trigger {{
             position: fixed !important;
-            bottom: -200px !important;
-            right: -200px !important;
-            width: 1px !important;
-            height: 1px !important;
+            bottom: -9999px !important;
+            right: -9999px !important;
+            width: 0px !important;
+            height: 0px !important;
             opacity: 0 !important;
             pointer-events: none !important;
             overflow: hidden !important;
+            margin: 0 !important;
+            padding: 0 !important;
         }}
 
         /* Metric Cards for Completion Report */
@@ -432,6 +425,24 @@ def finalize_and_transition_to_report():
             session_records=compiled_records,
             interview_mode=st.session_state.interview_mode.value,
         )
+        st.session_state.viewing_historical_report = False
+        # Persist completed interview report to SQLite for the authenticated user (MM-7)
+        try:
+            auth_user = st.session_state.get("authenticated_user") or {}
+            user_email = (
+                auth_user.get("email")
+                or auth_user.get("username")
+                or st.session_state.get("username")
+                or ""
+            ).strip()
+            if user_email and st.session_state.final_report:
+                auth_guard.save_mockmate_interview_report(
+                    user_email=user_email,
+                    candidate_name=profile.candidate_name or "Candidate",
+                    report_obj=st.session_state.final_report,
+                )
+        except Exception:
+            pass
 
     st.session_state.interview_state = InterviewState.COMPLETED
 
@@ -464,8 +475,12 @@ if st.session_state.interview_state == InterviewState.SETUP:
             unsafe_allow_html=True,
         )
     with nav_right:
-        if st.button("← Back to Workspace", use_container_width=True):
-            st.switch_page("pages/RAG_Assistant.py")
+        if st.button("↻ Reset Setup", key="mockmate_reset_setup_btn", use_container_width=True):
+            st.session_state.interview_state = InterviewState.SETUP
+            st.session_state.final_report = None
+            st.session_state.session_records = []
+            st.session_state.voice_preview_b64 = ""
+            st.rerun()
 
     col_left, col_right = st.columns([1.08, 0.92], gap="large")
 
@@ -536,7 +551,7 @@ if st.session_state.interview_state == InterviewState.SETUP:
             "45 Min  •  8 Questions (Deep Dive)": (45, 8),
             "60 Min  •  10 Questions (Full Loop)": (60, 10),
         }
-        c_dur, c_diff, c_mode = st.columns([1.25, 0.85, 0.75])
+        c_dur, c_exp = st.columns([1.15, 0.85])
         with c_dur:
             selected_duration_label = st.selectbox(
                 "Session Duration & Question Count",
@@ -546,6 +561,19 @@ if st.session_state.interview_state == InterviewState.SETUP:
             duration_mins, total_q_count = DURATION_OPTIONS[selected_duration_label]
             st.session_state.duration_minutes = duration_mins
 
+        with c_exp:
+            selected_experience_level = st.selectbox(
+                "Experience Level",
+                options=[
+                    "Entry-Level / Fresher (0-2 yrs)",
+                    "Mid-Level (3-6 yrs)",
+                    "Senior / Staff (7-12 yrs)",
+                    "Principal / Executive (12+ yrs)",
+                ],
+                index=1,
+            )
+
+        c_diff, c_mode = st.columns([1.15, 0.85])
         with c_diff:
             selected_difficulty = st.selectbox(
                 "Difficulty Tier",
@@ -618,7 +646,7 @@ if st.session_state.interview_state == InterviewState.SETUP:
                                 industry=selected_industry,
                                 target_role=selected_role,
                                 interview_type=selected_interview_type,
-                                experience_level="Mid-Level (3-6 yrs)",
+                                experience_level=selected_experience_level,
                                 difficulty_tier=selected_difficulty,
                                 job_description=company_context,
                             )
@@ -706,14 +734,14 @@ if st.session_state.interview_state == InterviewState.SETUP:
             unsafe_allow_html=True,
         )
 
-        if st.button(f"Preview {selected_voice_name}'s Voice", use_container_width=True):
+        if st.button(f"🔊 Preview {selected_voice_name}'s Voice (1-Click Play)", use_container_width=True):
             vb_online, _ = verify_voice_profile_available(selected_voice_id)
             if not vb_online:
                 st.error(
                     f"{selected_voice_name}'s interviewer voice service is currently offline. Please ensure the voice service is running."
                 )
             else:
-                with st.spinner(f"Preparing audio sample for {selected_voice_name}..."):
+                with st.spinner(f"Synthesizing & starting {selected_voice_name}'s voice preview..."):
                     sample_line = (
                         f"Hello, I am {selected_voice_name}. Welcome to your interview session. "
                         f"I look forward to learning about your experience today."
@@ -722,21 +750,30 @@ if st.session_state.interview_state == InterviewState.SETUP:
                         wav_bytes = synthesize_speech(
                             sample_line,
                             voice_profile_id=selected_voice_id,
-                            allow_fallback=True,
+                            allow_fallback=False,
                         )
                         if wav_bytes:
                             st.session_state.voice_preview_b64 = base64.b64encode(wav_bytes).decode("ascii")
                             st.session_state.voice_preview_name = selected_voice_name
+                            st.session_state.voice_preview_autoplay_token = int(time.time() * 1000)
                     except Exception:
                         st.error(
                             f"Unable to generate voice preview for {selected_voice_name} right now. Please try again in a moment."
                         )
 
         if st.session_state.voice_preview_b64 and st.session_state.voice_preview_name == selected_voice_name:
-            st.audio(
-                base64.b64decode(st.session_state.voice_preview_b64),
-                format="audio/wav",
-            )
+            try:
+                st.audio(
+                    base64.b64decode(st.session_state.voice_preview_b64),
+                    format="audio/wav",
+                    autoplay=True,
+                )
+            except TypeError:
+                st.audio(
+                    base64.b64decode(st.session_state.voice_preview_b64),
+                    format="audio/wav",
+                )
+            st.caption(f"🎙️ Playing **{selected_voice_name}** voice preview (`{role_title_badge}`).")
 
         st.markdown(
             """
@@ -754,7 +791,99 @@ if st.session_state.interview_state == InterviewState.SETUP:
             unsafe_allow_html=True,
         )
 
-        st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
+        # Optional Pre-Interview Microphone Check (MM-8: zero recording or storage)
+        with st.expander("🎙️ Test Your Microphone (Optional Pre-Interview Check)", expanded=False):
+            mic_check_html = """
+            <div style="font-family: 'Plus Jakarta Sans', -apple-system, sans-serif; background: #0F172A; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; padding: 14px 16px; color: #F8FAFC;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div>
+                        <div style="font-size: 0.84rem; font-weight: 700; color: #E2E8F0;">Live Microphone Input Level Tester</div>
+                        <div id="mic-test-status" style="font-size: 0.76rem; color: #94A3B8; margin-top: 2px;">Click "Test Microphone" and speak a few words. No audio is recorded or stored.</div>
+                    </div>
+                    <button id="mic-test-btn" onclick="toggleMicCheck()" style="background: #4F46E5; color: #FFFFFF; border: 1px solid #818CF8; border-radius: 8px; padding: 6px 14px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
+                        🎤 Test Microphone
+                    </button>
+                </div>
+                <div style="margin-top: 12px; background: #1E293B; height: 10px; border-radius: 999px; overflow: hidden;">
+                    <div id="mic-level-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #10B981, #38BDF8); transition: width 0.08s ease;"></div>
+                </div>
+            </div>
+            <script>
+                let testStream = null;
+                let testCtx = null;
+                let testAnalyser = null;
+                let testAnim = null;
+                let isTestingMic = false;
+
+                async function toggleMicCheck() {
+                    const btn = document.getElementById("mic-test-btn");
+                    const statusEl = document.getElementById("mic-test-status");
+                    const fillEl = document.getElementById("mic-level-fill");
+
+                    if (isTestingMic) {
+                        stopMicCheck();
+                        btn.innerText = "🎤 Test Microphone";
+                        btn.style.background = "#4F46E5";
+                        statusEl.innerHTML = "<span style='color:#94A3B8;'>Microphone test stopped. Ready for interview.</span>";
+                        fillEl.style.width = "0%";
+                        return;
+                    }
+
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        statusEl.innerHTML = "<span style='color:#FCA5A5;'>⚠️ Your browser does not support Web Audio microphone capture. Please use Chrome or Edge over HTTPS.</span>";
+                        return;
+                    }
+
+                    try {
+                        testStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        testCtx = new (window.AudioContext || window.webkitAudioContext)();
+                        const src = testCtx.createMediaStreamSource(testStream);
+                        testAnalyser = testCtx.createAnalyser();
+                        testAnalyser.fftSize = 256;
+                        src.connect(testAnalyser);
+                        const dataArr = new Uint8Array(testAnalyser.frequencyBinCount);
+                        isTestingMic = true;
+                        btn.innerText = "⏹ Stop Mic Test";
+                        btn.style.background = "#DC2626";
+                        const trackLabel = (testStream.getAudioTracks()[0] && testStream.getAudioTracks()[0].label) || "Default Microphone";
+                        statusEl.innerHTML = "<span style='color:#34D399;'>✓ Connected (" + trackLabel + ") — Speak to see live input level below:</span>";
+
+                        function updateLevel() {
+                            if (!isTestingMic || !testAnalyser) return;
+                            testAnim = requestAnimationFrame(updateLevel);
+                            testAnalyser.getByteFrequencyData(dataArr);
+                            let sum = 0;
+                            for (let i = 2; i < 40; i++) sum += dataArr[i];
+                            let avg = sum / 38.0;
+                            let pct = Math.min(100, Math.round((avg / 140.0) * 100));
+                            fillEl.style.width = pct + "%";
+                        }
+                        updateLevel();
+                    } catch (err) {
+                        let msg = "Microphone permission was denied or no microphone was detected.";
+                        if (err && err.name === "NotAllowedError") {
+                            msg = "Microphone permission blocked. Click the lock/tune icon in your browser address bar and allow Microphone access.";
+                        } else if (err && err.name === "NotFoundError") {
+                            msg = "No microphone hardware detected. Please connect a headset or microphone and try again.";
+                        }
+                        statusEl.innerHTML = "<span style='color:#FCA5A5;'>⚠️ " + msg + "</span>";
+                    }
+                }
+
+                function stopMicCheck() {
+                    isTestingMic = false;
+                    if (testAnim) { cancelAnimationFrame(testAnim); testAnim = null; }
+                    if (testCtx) { try { testCtx.close(); } catch (e) {} testCtx = null; testAnalyser = null; }
+                    if (testStream) {
+                        try { testStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+                        testStream = null;
+                    }
+                }
+            </script>
+            """
+            components.html(mic_check_html, height=115, scrolling=False)
+
+        st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
         start_clicked = st.button(
             "Enter Live Interview Room →",
@@ -778,6 +907,7 @@ if st.session_state.interview_state == InterviewState.SETUP:
                     profile.target_role = selected_role.strip() or "Software Engineer"
                     profile.interview_type = selected_interview_type
                     profile.difficulty_tier = selected_difficulty
+                    profile.experience_level = selected_experience_level
                     profile.job_description = company_context
                 else:
                     profile = CandidateProfile(
@@ -787,7 +917,7 @@ if st.session_state.interview_state == InterviewState.SETUP:
                         interview_type=selected_interview_type,
                         difficulty_tier=selected_difficulty,
                         job_description=company_context,
-                        experience_level="Mid-Level (3-6 yrs)",
+                        experience_level=selected_experience_level,
                     )
                 st.session_state.candidate_profile = profile
 
@@ -852,6 +982,78 @@ if st.session_state.interview_state == InterviewState.SETUP:
                 st.rerun()
 
         st.markdown("</div>", unsafe_allow_html=True)
+
+    # -----------------------------------------------------------------
+    # SAVED INTERVIEW HISTORY & PREVIOUS REPORTS (MM-7)
+    # -----------------------------------------------------------------
+    auth_user_hist = st.session_state.get("authenticated_user") or {}
+    current_user_email = (
+        auth_user_hist.get("email")
+        or auth_user_hist.get("username")
+        or st.session_state.get("username")
+        or ""
+    ).strip()
+
+    if current_user_email:
+        saved_history_rows = auth_guard.get_user_mockmate_interview_history(current_user_email, limit=15)
+        st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+        with st.expander(f"📂 Saved Interview History & Past Reports ({len(saved_history_rows)} Completed Sessions)", expanded=bool(saved_history_rows)):
+            if not saved_history_rows:
+                st.caption("No completed interview reports saved for your account yet. Complete an interview session to build your history.")
+            else:
+                for h_row in saved_history_rows:
+                    h_id = h_row["id"]
+                    h_date = str(h_row.get("created_at", ""))[:16]
+                    h_role = h_row.get("target_role", "Software Engineer")
+                    h_exp = h_row.get("experience_level", "Mid-Level")
+                    h_interviewer = h_row.get("interviewer_name", "Manideep")
+                    h_score = float(h_row.get("overall_score", 0.0) or 0.0)
+                    h_readiness = h_row.get("overall_readiness", "Completed")
+                    h_ans = h_row.get("questions_answered", 0)
+                    h_tot = h_row.get("total_questions", 5)
+
+                    hc1, hc2, hc3 = st.columns([3.2, 1.1, 1.1])
+                    with hc1:
+                        st.markdown(
+                            f"""
+                            <div style="background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.18); border-left: 3px solid #6366F1; border-radius: 10px; padding: 10px 14px; margin-bottom: 6px;">
+                                <div style="font-size: 0.92rem; font-weight: 700; color: #F8FAFC;">
+                                    {h_role} <span style="font-size: 0.78rem; color: #818CF8; font-weight: 600;">({h_exp})</span>
+                                </div>
+                                <div style="font-size: 0.76rem; color: #94A3B8; margin-top: 2px;">
+                                    📅 {h_date} UTC &bull; Interviewer: <b>{h_interviewer}</b> &bull; Answered: <b>{h_ans}/{h_tot}</b> &bull; Readiness: <b>{h_readiness}</b>
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    with hc2:
+                        st.markdown(
+                            f"""
+                            <div style="background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 10px; padding: 9px 10px; text-align: center; margin-bottom: 6px;">
+                                <div style="font-size: 0.68rem; color: #94A3B8; font-weight: 700;">SCORE</div>
+                                <div style="font-size: 1.1rem; font-weight: 800; color: #34D399;">{h_score:.1f}/100</div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    with hc3:
+                        if st.button("📄 Reopen Report", key=f"reopen_hist_report_{h_id}", use_container_width=True):
+                            try:
+                                import json as _json
+                                raw_dict = _json.loads(h_row["report_json"])
+                                restored_report = (
+                                    FinalAssessmentReport.model_validate(raw_dict)
+                                    if hasattr(FinalAssessmentReport, "model_validate")
+                                    else FinalAssessmentReport.parse_obj(raw_dict)
+                                )
+                                st.session_state.final_report = restored_report
+                                st.session_state.selected_voice_name = h_interviewer
+                                st.session_state.viewing_historical_report = True
+                                st.session_state.interview_state = InterviewState.COMPLETED
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Could not load saved report: {e}")
 
 
 # =====================================================================
@@ -1060,8 +1262,9 @@ elif st.session_state.interview_state == InterviewState.COMPLETED:
                 st.session_state.session_records = []
                 st.rerun()
         with b_col2:
-            if st.button("Workspace", use_container_width=True):
-                st.switch_page("pages/RAG_Assistant.py")
+            if st.button("← Setup Studio", key="mockmate_back_to_setup_btn", use_container_width=True):
+                st.session_state.interview_state = InterviewState.SETUP
+                st.rerun()
 
     # 1. Hero Readiness, Final Assessment & Overall Score Banner
     st.markdown(

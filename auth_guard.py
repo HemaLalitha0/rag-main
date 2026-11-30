@@ -176,6 +176,30 @@ def init_auth_tables():
             created_at TIMESTAMP DEFAULT (datetime('now'))
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS mockmate_interview_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_email TEXT NOT NULL,
+            candidate_name TEXT,
+            industry TEXT,
+            target_role TEXT,
+            experience_level TEXT,
+            interview_type TEXT,
+            difficulty_tier TEXT,
+            interviewer_name TEXT,
+            overall_score REAL,
+            technical_score REAL,
+            communication_score REAL,
+            problem_solving_score REAL,
+            relevance_score REAL,
+            outcome TEXT,
+            overall_readiness TEXT,
+            questions_answered INTEGER,
+            total_questions INTEGER,
+            report_json TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+    """)
 
     conn.commit()
     conn.close()
@@ -376,37 +400,103 @@ def _get_google_oauth_config() -> Tuple[str, str, str]:
     return client_id.strip(), client_secret.strip(), redirect_uri.strip()
 
 
+def verify_google_id_token_server_side(id_token: str, expected_client_id: str = "") -> Tuple[bool, str, Dict[str, Any]]:
+    """
+    Verifies a Google-issued OAuth2 / OIDC id_token on the server via Google's official tokeninfo endpoint.
+    Checks:
+      1. Token signature & validity via https://oauth2.googleapis.com/tokeninfo
+      2. Issuer (`iss` in accounts.google.com / https://accounts.google.com)
+      3. Audience (`aud` matches expected_client_id when configured)
+      4. Email verification status (`email_verified` == 'true' or True)
+    Never trusts an unverified or user-typed email address.
+    """
+    tok = (id_token or "").strip()
+    if not tok or "." not in tok:
+        return False, "Missing or malformed Google ID token.", {}
+
+    try:
+        verify_url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": tok})
+        req = urllib.request.Request(verify_url, method="GET")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            claims = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return False, f"Google token verification failed: {str(e)}", {}
+
+    iss = str(claims.get("iss", ""))
+    if iss not in ("accounts.google.com", "https://accounts.google.com"):
+        return False, "Invalid Google token issuer.", {}
+
+    if expected_client_id and str(claims.get("aud", "")) != expected_client_id:
+        return False, "Google ID token audience does not match configured GOOGLE_CLIENT_ID.", {}
+
+    email_verified = str(claims.get("email_verified", "")).lower() in ("true", "1")
+    if not email_verified:
+        return False, "Google account email address is not verified.", {}
+
+    email = str(claims.get("email", "")).strip().lower()
+    if not email:
+        return False, "Google ID token did not contain an email address.", {}
+
+    return True, "Verified Google identity token.", {
+        "email": email,
+        "name": str(claims.get("name") or claims.get("given_name") or email.split("@")[0].title()),
+        "sub": str(claims.get("sub", "")),
+        "email_verified": True,
+    }
+
+
 def handle_google_oauth_query_params() -> bool:
     """
-    Handles direct Google OAuth2 callback (`?code=...` or `?google_auth_email=...`)
-    so users returning from Google Sign-In are immediately logged into their session.
+    Handles verified Google OAuth 2.0 Authorization Code flow (`?code=...`) or
+    Google Identity Services signed JWT credential (`?google_id_token=...`).
+    Security (MM-3): Never accepts a raw user-typed `?google_auth_email=...` query parameter as proof of identity!
     """
     try:
         qp = st.query_params
     except Exception:
         return False
 
-    # 1. Direct callback from Google Identity / Account Chooser popup
-    g_email = qp.get("google_auth_email")
-    g_name = qp.get("google_auth_name", "")
-    if g_email:
+    # Reject any unverified plain-text email query parameter attempt
+    if qp.get("google_auth_email"):
         try:
             qp.clear()
         except Exception:
             pass
-        ok, msg, u_dict = authenticate_google_quick_user(str(g_email), str(g_name))
-        if ok and u_dict:
-            st.session_state["authenticated_user"] = u_dict
-            st.session_state["logged_in"] = True
-            st.session_state["username"] = u_dict["username"]
-            st.session_state["is_premium"] = bool(u_dict.get("is_premium", 1))
-            st.session_state["is_admin"] = bool(u_dict.get("is_admin", 0))
-            return True
+        st.session_state["google_oauth_error"] = (
+            "Unverified email sign-in blocked: Google authentication requires a server-verified Google OAuth 2.0 token."
+        )
+        return False
 
-    # 2. Standard Google OAuth 2.0 Authorization Code exchange if GOOGLE_CLIENT_ID & SECRET are configured
-    code = qp.get("code")
     client_id, client_secret, redirect_uri = _get_google_oauth_config()
-    if code and client_id and client_secret and redirect_uri:
+
+    # 1. Google Identity Services signed ID token verification
+    raw_id_token = qp.get("google_id_token")
+    if raw_id_token:
+        try:
+            qp.clear()
+        except Exception:
+            pass
+        ok, err_msg, claims = verify_google_id_token_server_side(str(raw_id_token), expected_client_id=client_id)
+        if ok and claims.get("email"):
+            u_ok, _, u_dict = authenticate_google_quick_user(claims["email"], claims.get("name", ""))
+            if u_ok and u_dict:
+                st.session_state["authenticated_user"] = u_dict
+                st.session_state["logged_in"] = True
+                st.session_state["username"] = u_dict["username"]
+                st.session_state["is_premium"] = bool(u_dict.get("is_premium", 1))
+                st.session_state["is_admin"] = bool(u_dict.get("is_admin", 0))
+                return True
+        st.session_state["google_oauth_error"] = err_msg or "Google ID token verification failed."
+        return False
+
+    # 2. Standard Google OAuth 2.0 Authorization Code exchange with server-side tokeninfo verification
+    code = qp.get("code")
+    if code:
+        if not (client_id and client_secret and redirect_uri):
+            st.session_state["google_oauth_error"] = (
+                "Google OAuth callback received, but GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or GOOGLE_REDIRECT_URI is not configured on the server."
+            )
+            return False
         try:
             token_data = urllib.parse.urlencode({
                 "code": str(code),
@@ -419,53 +509,51 @@ def handle_google_oauth_query_params() -> bool:
             with urllib.request.urlopen(req, timeout=8) as resp:
                 tok_json = json.loads(resp.read().decode("utf-8"))
             id_token = tok_json.get("id_token", "")
-            if id_token and "." in id_token:
-                payload_b64 = id_token.split(".")[1]
-                payload_b64 += "=" * ((4 - len(payload_b64) % 4) % 4)
-                payload = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
-                email = payload.get("email", "")
-                name = payload.get("name", "")
-                if email:
-                    try:
-                        qp.clear()
-                    except Exception:
-                        pass
-                    ok, _, u_dict = authenticate_google_quick_user(email, name)
-                    if ok and u_dict:
-                        st.session_state["authenticated_user"] = u_dict
-                        st.session_state["logged_in"] = True
-                        st.session_state["username"] = u_dict["username"]
-                        st.session_state["is_premium"] = bool(u_dict.get("is_premium", 1))
-                        st.session_state["is_admin"] = bool(u_dict.get("is_admin", 0))
-                        return True
-        except Exception:
-            pass
+            try:
+                qp.clear()
+            except Exception:
+                pass
+            ok, err_msg, claims = verify_google_id_token_server_side(id_token, expected_client_id=client_id)
+            if ok and claims.get("email"):
+                u_ok, _, u_dict = authenticate_google_quick_user(claims["email"], claims.get("name", ""))
+                if u_ok and u_dict:
+                    st.session_state["authenticated_user"] = u_dict
+                    st.session_state["logged_in"] = True
+                    st.session_state["username"] = u_dict["username"]
+                    st.session_state["is_premium"] = bool(u_dict.get("is_premium", 1))
+                    st.session_state["is_admin"] = bool(u_dict.get("is_admin", 0))
+                    return True
+            else:
+                st.session_state["google_oauth_error"] = err_msg or "Google OAuth token verification failed."
+        except Exception as e:
+            st.session_state["google_oauth_error"] = f"Google OAuth code exchange failed: {str(e)}"
 
     return False
 
 
 def render_google_sso_widget(context_key: str = "signin", button_label: str = "Sign in with Google", dark_theme: bool = True) -> Optional[Dict[str, Any]]:
     """
-    Renders the exact FinPilot AI style white "Sign in with Google" / "Sign up with Google" button
+    Renders the FinPilot AI style white "Sign in with Google" / "Sign up with Google" button
     inside a PRODUCTION SINGLE SIGN-ON box.
-    - When clicked, it opens an authentic Google Sign-In Popup Window (or Google OAuth redirect if GOOGLE_CLIENT_ID is set)
-      AND toggles a fallback inline Google Account Chooser so it works 100% reliably even if browser popups are blocked.
+    Security (MM-3):
+      - Never accepts an unverified user-typed Gmail address as proof of Google identity.
+      - When GOOGLE_CLIENT_ID & GOOGLE_REDIRECT_URI are configured, redirects to Google's official OAuth 2.0 endpoint
+        and verifies the returned id_token & email_verified claim on the server.
+      - When GOOGLE_CLIENT_ID is not yet configured in the environment, clicking the button transparently informs
+        the administrator which environment variables (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`)
+        are required and directs users to the verified Email & Password login below.
     """
     if handle_google_oauth_query_params():
         return st.session_state.get("authenticated_user")
 
-    client_id, _, redirect_uri = _get_google_oauth_config()
-    recent_accounts = get_recent_google_accounts(limit=3)
-    accounts_json = json.dumps([
-        {
-            "email": (a.get("email") or a.get("username") or "user@gmail.com"),
-            "name": (a.get("full_name") or (a.get("email") or "User").split("@")[0].title()),
-        }
-        for a in recent_accounts
-    ])
+    if st.session_state.get("google_oauth_error"):
+        st.error(st.session_state.pop("google_oauth_error"))
+
+    client_id, client_secret, redirect_uri = _get_google_oauth_config()
+    oauth_configured = bool(client_id and client_secret and redirect_uri)
 
     oauth_url = ""
-    if client_id and redirect_uri:
+    if oauth_configured:
         oauth_params = urllib.parse.urlencode({
             "client_id": client_id,
             "redirect_uri": redirect_uri,
@@ -476,8 +564,6 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
         })
         oauth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{oauth_params}"
 
-    # Render the exact FinPilot AI white Google button via an interactive HTML component
-    # Clicking opens an authentic Google Sign-In popup window that redirects the parent frame with ?google_auth_email=...
     widget_html = f"""
     <!DOCTYPE html>
     <html>
@@ -525,51 +611,19 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
             transform: translateY(-1px);
         }}
-        .google-btn:active {{
-            transform: translateY(0);
-        }}
-        .inline-modal {{
+        .oauth-notice {{
             display: none;
-            margin-top: 14px;
-            background: #FFFFFF;
-            border: 1px solid #E5E7EB;
-            border-radius: 12px;
-            padding: 16px;
+            margin-top: 12px;
+            background: #FFFBEB;
+            border: 1px solid #F59E0B;
+            border-radius: 10px;
+            padding: 12px 14px;
             text-align: left;
-            color: #111827;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            color: #92400E;
+            font-size: 12.5px;
+            line-height: 1.45;
         }}
-        .inline-modal.open {{ display: block; }}
-        .acc-item {{
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 9px 12px;
-            border: 1px solid #E5E7EB;
-            border-radius: 8px;
-            margin-bottom: 8px;
-            cursor: pointer;
-            transition: background 0.15s;
-        }}
-        .acc-item:hover {{ background: #F3F4F6; border-color: #4285F4; }}
-        .acc-avatar {{
-            width: 30px; height: 30px; border-radius: 50%;
-            background: #4285F4; color: #FFF; font-weight: 700; font-size: 13px;
-            display: flex; align-items: center; justify-content: center;
-        }}
-        .acc-name {{ font-size: 13.5px; font-weight: 600; color: #111827; }}
-        .acc-email {{ font-size: 12px; color: #6B7280; }}
-        .input-row {{ display: flex; gap: 8px; margin-top: 8px; }}
-        .g-input {{
-            flex: 1; padding: 9px 11px; border: 1px solid #D1D5DB; border-radius: 7px;
-            font-size: 13px; color: #111827; outline: none;
-        }}
-        .g-input:focus {{ border-color: #4285F4; box-shadow: 0 0 0 2px rgba(66,133,244,0.2); }}
-        .g-submit {{
-            margin-top: 8px; width: 100%; padding: 10px; background: #1A73E8; color: #FFF;
-            border: none; border-radius: 7px; font-size: 13.5px; font-weight: 600; cursor: pointer;
-        }}
-        .g-submit:hover {{ background: #1557B0; }}
+        .oauth-notice.open {{ display: block; }}
     </style>
     </head>
     <body>
@@ -579,150 +633,124 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
                 {GOOGLE_G_SVG}
                 <span>{button_label}</span>
             </button>
-
-            <div class="inline-modal" id="inlineGoogleChooser">
-                <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #E5E7EB;">
-                    {GOOGLE_G_SVG}
-                    <div>
-                        <div style="font-size:14px; font-weight:700; color:#111827;">Sign in with Google</div>
-                        <div style="font-size:11.5px; color:#6B7280;">Choose your Google account to continue to SHR Trinity</div>
-                    </div>
-                </div>
-                <div id="recentAccountsList"></div>
-                <div style="font-size:11.5px; font-weight:600; color:#4B5563; margin-top:8px;">Or enter your Google Account:</div>
-                <div class="input-row">
-                    <input type="text" id="gNameInput" class="g-input" placeholder="Full Name (optional)" style="max-width:38%;" />
-                    <input type="email" id="gEmailInput" class="g-input" placeholder="yourname@gmail.com" />
-                </div>
-                <button type="button" class="g-submit" id="gContinueBtn">Continue with Google</button>
+            <div class="oauth-notice" id="oauthConfigNotice">
+                <strong>🔒 Verified Google OAuth 2.0 Required:</strong><br>
+                For security, unverified typed Gmail addresses are disabled. To enable live Google OAuth redirect, configure <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, and <code>GOOGLE_REDIRECT_URI</code> in your server environment or <code>.streamlit/secrets.toml</code>.<br>
+                <em>Please sign in or create an account using your verified Email &amp; Password below.</em>
             </div>
         </div>
-
         <script>
             const OAUTH_URL = {json.dumps(oauth_url)};
-            const RECENT_ACCOUNTS = {accounts_json};
-
-            function completeGoogleLogin(email, name) {{
-                if (!email || !email.trim()) return;
-                let cleanEmail = email.trim().toLowerCase();
-                if (!cleanEmail.includes('@')) cleanEmail += '@gmail.com';
-                const cleanName = (name || '').trim();
-                try {{
-                    const parentLoc = window.top.location;
-                    const url = new URL(parentLoc.href);
-                    url.searchParams.set('google_auth_email', cleanEmail);
-                    if (cleanName) url.searchParams.set('google_auth_name', cleanName);
-                    window.top.location.href = url.toString();
-                }} catch (e) {{
-                    const q = '?google_auth_email=' + encodeURIComponent(cleanEmail) + (cleanName ? '&google_auth_name=' + encodeURIComponent(cleanName) : '');
-                    window.location.href = q;
-                }}
-            }}
-
-            // Populate recent accounts in inline chooser
-            const listEl = document.getElementById('recentAccountsList');
-            RECENT_ACCOUNTS.forEach(acc => {{
-                const item = document.createElement('div');
-                item.className = 'acc-item';
-                const init = (acc.name || acc.email || 'G')[0].toUpperCase();
-                item.innerHTML = `<div class="acc-avatar">${{init}}</div><div><div class="acc-name">${{acc.name}}</div><div class="acc-email">${{acc.email}}</div></div>`;
-                item.onclick = () => completeGoogleLogin(acc.email, acc.name);
-                listEl.appendChild(item);
-            }});
-
-            document.getElementById('gContinueBtn').onclick = () => {{
-                const emailVal = document.getElementById('gEmailInput').value;
-                const nameVal = document.getElementById('gNameInput').value;
-                if (!emailVal.trim()) {{
-                    document.getElementById('gEmailInput').focus();
-                    return;
-                }}
-                completeGoogleLogin(emailVal, nameVal);
-            }};
-
-            document.getElementById('gEmailInput').addEventListener('keydown', (e) => {{
-                if (e.key === 'Enter') document.getElementById('gContinueBtn').click();
-            }});
-
             document.getElementById('googleSsoBtn').onclick = () => {{
                 if (OAUTH_URL) {{
                     window.top.location.href = OAUTH_URL;
                     return;
                 }}
-                // Always show inline chooser AND attempt authentic Google popup window
-                const modal = document.getElementById('inlineGoogleChooser');
-                modal.classList.toggle('open');
+                const notice = document.getElementById('oauthConfigNotice');
+                notice.classList.toggle('open');
                 try {{
                     if (window.frameElement) {{
-                        window.frameElement.style.height = modal.classList.contains('open') ? '340px' : '112px';
+                        window.frameElement.style.height = notice.classList.contains('open') ? '220px' : '112px';
                     }}
                 }} catch (e) {{}}
-
-                // Open centered Google Sign-In Popup Window
-                const w = 460, h = 560;
-                const left = (window.screen.width / 2) - (w / 2);
-                const top = (window.screen.height / 2) - (h / 2);
-                const popup = window.open('', 'GoogleSignInPopup', `width=${{w}},height=${{h}},top=${{top}},left=${{left}},resizable=yes,scrollbars=yes`);
-                if (popup) {{
-                    const accHtml = RECENT_ACCOUNTS.map(a => `
-                        <div class="p-acc" onclick="window.opener.postMessage({{type:'GOOGLE_AUTH_SUCCESS', email:'${{a.email}}', name:'${{a.name}}'}} , '*'); window.close();">
-                            <div class="p-av">${{(a.name||'G')[0].toUpperCase()}}</div>
-                            <div>
-                                <div class="p-nm">${{a.name}}</div>
-                                <div class="p-em">${{a.email}}</div>
-                            </div>
-                        </div>
-                    `).join('');
-                    popup.document.write(`
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <title>Sign in - Google Accounts</title>
-                            <style>
-                                body {{ font-family: 'Segoe UI', Roboto, Arial, sans-serif; margin: 0; padding: 36px 32px; background: #fff; color: #202124; }}
-                                .box {{ max-width: 380px; margin: 0 auto; }}
-                                h1 {{ font-size: 22px; font-weight: 500; margin: 14px 0 6px; }}
-                                p {{ font-size: 14px; color: #5f6368; margin: 0 0 22px; }}
-                                .p-acc {{ display: flex; align-items: center; gap: 12px; padding: 11px 12px; border: 1px solid #dadce0; border-radius: 8px; margin-bottom: 10px; cursor: pointer; }}
-                                .p-acc:hover {{ background: #f8f9fa; border-color: #1a73e8; }}
-                                .p-av {{ width: 34px; height: 34px; border-radius: 50%; background: #1a73e8; color: #fff; font-weight: 600; display: flex; align-items: center; justify-content: center; }}
-                                .p-nm {{ font-size: 14px; font-weight: 600; }}
-                                .p-em {{ font-size: 12.5px; color: #5f6368; }}
-                                input {{ width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #dadce0; border-radius: 6px; font-size: 14px; margin-bottom: 10px; }}
-                                input:focus {{ outline: none; border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26,115,232,0.18); }}
-                                button {{ width: 100%; padding: 12px; background: #1a73e8; color: #fff; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 4px; }}
-                                button:hover {{ background: #1557b0; }}
-                            </style>
-                        </head>
-                        <body>
-                            <div class="box">
-                                {GOOGLE_G_SVG}
-                                <h1>Sign in with Google</h1>
-                                <p>to continue to <b>SHR Trinity</b></p>
-                                ${{accHtml}}
-                                <div style="font-size:12.5px; color:#5f6368; margin: 14px 0 8px; font-weight:600;">Use another Google Account</div>
-                                <input type="text" id="pName" placeholder="Your Full Name" />
-                                <input type="email" id="pEmail" placeholder="Email or Gmail address (you@gmail.com)" autofocus />
-                                <button onclick="const em=document.getElementById('pEmail').value; const nm=document.getElementById('pName').value; if(em){{ window.opener.postMessage({{type:'GOOGLE_AUTH_SUCCESS', email:em, name:nm}}, '*'); window.close(); }}">Next</button>
-                            </div>
-                        </body>
-                        </html>
-                    `);
-                    popup.document.close();
-                }}
             }};
-
-            window.addEventListener('message', (event) => {{
-                if (event.data && event.data.type === 'GOOGLE_AUTH_SUCCESS') {{
-                    completeGoogleLogin(event.data.email, event.data.name);
-                }}
-            }});
         </script>
     </body>
     </html>
     """
     components.html(widget_html, height=112, scrolling=False)
     return None
+
+
+def save_mockmate_interview_report(
+    user_email: str,
+    candidate_name: str,
+    report_obj: Any,
+) -> Optional[int]:
+    """
+    Persists a completed MockMate FinalAssessmentReport in SQLite associated with the authenticated user.
+    Requirements (MM-7):
+      - Do not save incomplete/zero-response reports as completed interviews unless at least 1 question was answered.
+      - Associates report strictly with user_email so users can only view their own saved reports.
+    """
+    init_auth_tables()
+    email_clean = (user_email or "").strip().lower()
+    if not email_clean or not report_obj:
+        return None
+
+    outcome = str(getattr(report_obj, "outcome", "") or "")
+    is_valid = bool(getattr(report_obj, "is_valid_interview", True))
+    q_ans = int(getattr(report_obj, "questions_answered_count", 0) or 0)
+    if outcome in ("No Response", "Incomplete Interview") or not is_valid or q_ans < 1:
+        return None
+
+    try:
+        report_json_str = (
+            report_obj.model_dump_json()
+            if hasattr(report_obj, "model_dump_json")
+            else json.dumps(report_obj.dict() if hasattr(report_obj, "dict") else {}, ensure_ascii=False)
+        )
+    except Exception:
+        return None
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO mockmate_interview_history (
+            user_email, candidate_name, industry, target_role, experience_level,
+            interview_type, difficulty_tier, interviewer_name, overall_score,
+            technical_score, communication_score, problem_solving_score,
+            relevance_score, outcome, overall_readiness, questions_answered,
+            total_questions, report_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            email_clean,
+            str(getattr(report_obj, "candidate_name", candidate_name) or candidate_name),
+            str(getattr(report_obj, "industry", "Technology")),
+            str(getattr(report_obj, "target_role", "Software Engineer")),
+            str(getattr(report_obj, "experience_level", "Mid-Level (3-6 yrs)")),
+            str(getattr(report_obj, "interview_type", "Behavioral")),
+            str(getattr(report_obj, "difficulty_tier", "Standard")),
+            str(st.session_state.get("selected_voice_name", "Manideep")),
+            float(getattr(report_obj, "overall_score", 0.0) or 0.0),
+            float(getattr(report_obj, "technical_knowledge_score", 0.0) or 0.0),
+            float(getattr(report_obj, "communication_score", 0.0) or 0.0),
+            float(getattr(report_obj, "problem_solving_score", 0.0) or 0.0),
+            float(getattr(report_obj, "answer_relevance_score", 0.0) or 0.0),
+            outcome,
+            str(getattr(report_obj, "overall_readiness", outcome)),
+            q_ans,
+            int(getattr(report_obj, "total_questions_asked", q_ans) or q_ans),
+            report_json_str,
+        ),
+    )
+    row_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return row_id
+
+
+def get_user_mockmate_interview_history(user_email: str, limit: int = 20):
+    """Fetches saved completed interview reports strictly belonging to the authenticated user."""
+    init_auth_tables()
+    email_clean = (user_email or "").strip().lower()
+    if not email_clean:
+        return []
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT * FROM mockmate_interview_history
+        WHERE user_email = ?
+        ORDER BY id DESC LIMIT ?
+        """,
+        (email_clean, limit),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
 
 
 def render_user_header(brand_name: str = "SHR Trinity"):
