@@ -14,6 +14,9 @@ import os
 import re
 import json
 import hmac
+import secrets
+import smtplib
+import ssl
 import base64
 import urllib.error
 import urllib.parse
@@ -22,6 +25,7 @@ import sqlite3
 import hashlib
 import time
 from datetime import datetime
+from email.message import EmailMessage
 from typing import Optional, Tuple, Dict, Any
 import streamlit as st
 import streamlit.components.v1 as components
@@ -202,6 +206,18 @@ def init_auth_tables():
             created_at TIMESTAMP DEFAULT (datetime('now'))
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            otp_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            attempts INTEGER DEFAULT 0,
+            used INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+    """)
 
     conn.commit()
     conn.close()
@@ -357,6 +373,150 @@ def set_local_password_for_user(email: str, new_password: str) -> Tuple[bool, st
         st.session_state["authenticated_user"]["password_hash"] = pwd_hash
         st.session_state["authenticated_user"]["salt"] = salt
     return True, "Local password saved! You can now sign in with either Google or your email and password."
+
+
+def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
+    """Fetch a user record safely by email or username."""
+    init_auth_tables()
+    email_clean = (email or "").strip().lower()
+    if not email_clean:
+        return None
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM users WHERE username = ? OR email = ?", (email_clean, email_clean))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def _get_smtp_config() -> Tuple[str, str, str, int, str]:
+    """Read optional SMTP configuration from environment variables or st.secrets."""
+    def _cfg(key: str, default: str = "") -> str:
+        val = os.environ.get(key, "")
+        if not val:
+            try:
+                if key in st.secrets:
+                    val = str(st.secrets[key])
+            except Exception:
+                pass
+        return str(val or default).strip()
+
+    host = _cfg("SMTP_HOST")
+    user = _cfg("SMTP_USER")
+    password = _cfg("SMTP_PASSWORD")
+    port_raw = _cfg("SMTP_PORT", "587")
+    try:
+        port = int(port_raw)
+    except Exception:
+        port = 587
+    sender = _cfg("SMTP_FROM") or user
+    return host, user, password, port, sender
+
+
+def has_smtp_configured() -> bool:
+    host, user, password, _, _ = _get_smtp_config()
+    return bool(host and user and password)
+
+
+def request_password_reset_otp(email: str) -> Tuple[bool, str]:
+    """Generate a time-limited 6-digit OTP and send via TLS SMTP to a registered account email."""
+    init_auth_tables()
+    email_clean = (email or "").strip().lower()
+    val_ok, val_err = validate_email_address(email_clean)
+    if not val_ok:
+        return False, val_err
+
+    user_dict = get_user_by_email(email_clean)
+    if not user_dict:
+        return False, "No account found with this email address."
+
+    host, smtp_user, smtp_pass, port, sender = _get_smtp_config()
+    if not (host and smtp_user and smtp_pass):
+        return False, "Email OTP delivery is not configured on the server."
+
+    otp_code = f"{secrets.randbelow(1000000):06d}"
+    otp_hash, salt = hash_password(otp_code)
+    expires_at = int(time.time()) + 600  # 10 minutes
+
+    msg = EmailMessage()
+    msg["Subject"] = "SHR Trinity — Password Reset Verification Code"
+    msg["From"] = sender
+    msg["To"] = email_clean
+    msg.set_content(
+        f"Your SHR Trinity verification code is: {otp_code}\n\n"
+        f"This code expires in 10 minutes. If you did not request a password reset, please ignore this email."
+    )
+
+    try:
+        context = ssl.create_default_context()
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, context=context, timeout=10) as server:
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=10) as server:
+                server.starttls(context=context)
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+    except Exception as e:
+        return False, f"Failed to send verification code email: {str(e)}"
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("UPDATE password_reset_tokens SET used = 1 WHERE email = ? AND used = 0", (email_clean,))
+    cur.execute(
+        "INSERT INTO password_reset_tokens (email, otp_hash, salt, expires_at) VALUES (?, ?, ?, ?)",
+        (email_clean, otp_hash, salt, expires_at),
+    )
+    conn.commit()
+    conn.close()
+    return True, f"A 6-digit verification code has been sent to {email_clean}. It expires in 10 minutes."
+
+
+def verify_password_reset_otp(email: str, otp_code: str) -> Tuple[bool, str]:
+    """Verify a submitted 6-digit OTP code against the latest active reset token."""
+    init_auth_tables()
+    email_clean = (email or "").strip().lower()
+    code_clean = (otp_code or "").strip()
+    if not email_clean or not code_clean:
+        return False, "Please enter both your email address and the 6-digit code."
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT * FROM password_reset_tokens WHERE email = ? AND used = 0 ORDER BY id DESC LIMIT 1",
+        (email_clean,),
+    )
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        return False, "No active verification code found. Please request a new code."
+
+    tok = dict(row)
+    if int(time.time()) > int(tok["expires_at"]):
+        cur.execute("UPDATE password_reset_tokens SET used = 1 WHERE id = ?", (tok["id"],))
+        conn.commit()
+        conn.close()
+        return False, "Verification code has expired. Please request a new code."
+
+    attempts = int(tok.get("attempts") or 0) + 1
+    if attempts > 5:
+        cur.execute("UPDATE password_reset_tokens SET used = 1 WHERE id = ?", (tok["id"],))
+        conn.commit()
+        conn.close()
+        return False, "Too many incorrect verification attempts. Please request a new code."
+
+    candidate_hash, _ = hash_password(code_clean, tok["salt"])
+    if not hmac.compare_digest(candidate_hash, tok["otp_hash"]):
+        cur.execute("UPDATE password_reset_tokens SET attempts = ? WHERE id = ?", (attempts, tok["id"]))
+        conn.commit()
+        conn.close()
+        return False, "Incorrect verification code. Please check your email and try again."
+
+    cur.execute("UPDATE password_reset_tokens SET used = 1 WHERE id = ?", (tok["id"],))
+    conn.commit()
+    conn.close()
+    return True, "Email verified! Please create your new password."
 
 
 def authenticate_google_quick_user(email: str, full_name: str = "") -> Tuple[bool, str, Dict[str, Any]]:
@@ -515,6 +675,7 @@ def handle_google_oauth_query_params() -> bool:
         return False
 
     client_id, client_secret, redirect_uri = _get_google_oauth_config()
+    oauth_state = str(qp.get("state") or "signin").strip()
 
     # 1. Google Identity Services signed ID token verification
     raw_id_token = qp.get("google_id_token")
@@ -527,6 +688,10 @@ def handle_google_oauth_query_params() -> bool:
         if ok and claims.get("email"):
             u_ok, _, u_dict = authenticate_google_quick_user(claims["email"], claims.get("name", ""))
             if u_ok and u_dict:
+                if oauth_state == "reset_password":
+                    st.session_state["password_reset_verified_email"] = claims["email"]
+                    st.session_state["password_reset_method"] = "google"
+                    return False
                 st.session_state["authenticated_user"] = u_dict
                 st.session_state["logged_in"] = True
                 st.session_state["username"] = u_dict["username"]
@@ -569,6 +734,10 @@ def handle_google_oauth_query_params() -> bool:
             if ok and claims.get("email"):
                 u_ok, _, u_dict = authenticate_google_quick_user(claims["email"], claims.get("name", ""))
                 if u_ok and u_dict:
+                    if oauth_state == "reset_password":
+                        st.session_state["password_reset_verified_email"] = claims["email"]
+                        st.session_state["password_reset_method"] = "google"
+                        return False
                     st.session_state["authenticated_user"] = u_dict
                     st.session_state["logged_in"] = True
                     st.session_state["username"] = u_dict["username"]
@@ -700,7 +869,12 @@ def restore_session_from_token() -> bool:
     return False
 
 
-def render_google_sso_widget(context_key: str = "signin", button_label: str = "Sign in with Google", dark_theme: bool = True) -> Optional[Dict[str, Any]]:
+def render_google_sso_widget(
+    context_key: str = "signin",
+    button_label: str = "Sign in with Google",
+    dark_theme: bool = True,
+    oauth_state: str = "signin",
+) -> Optional[Dict[str, Any]]:
     """
     Renders the FinPilot AI style white "Sign in with Google" / "Sign up with Google" button
     ONLY when real Google OAuth 2.0 credentials (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI)
@@ -726,6 +900,7 @@ def render_google_sso_widget(context_key: str = "signin", button_label: str = "S
         "scope": "openid email profile",
         "access_type": "online",
         "prompt": "select_account",
+        "state": oauth_state or "signin",
     })
     oauth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{oauth_params}"
 
@@ -1035,12 +1210,69 @@ def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨",
         st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
         has_live_google_oauth = all(_get_google_oauth_config())
 
+        verified_reset_email = st.session_state.get("password_reset_verified_email")
+        if verified_reset_email:
+            st.markdown(
+                f"""
+                <div style="background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;">
+                    <div style="font-size: 0.92rem; font-weight: 700; color: {'#6EE7B7' if is_dark else '#047857'};">
+                        🔐 Create New Password
+                    </div>
+                    <div style="font-size: 0.80rem; color: {'#CBD5E1' if is_dark else '#334155'}; margin-top: 4px;">
+                        Verified account: <strong>{verified_reset_email}</strong>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            new_pw_reset = st.text_input("New Password", type="password", key="reset_new_pw_input", placeholder="Min. 8 chars, A-Z, 0-9, symbol")
+            conf_pw_reset = st.text_input("Confirm New Password", type="password", key="reset_conf_pw_input", placeholder="Re-enter password")
+            st.markdown(
+                """
+                <div class="password-rules">
+                    <strong>🛡️ Password Requirements:</strong><br>
+                    • At least 8 characters long<br>
+                    • Upper &amp; lowercase letters (A-Z, a-z)<br>
+                    • At least 1 number (0-9) &amp; 1 special character (!@#$%^&amp;*)
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+            r_col1, r_col2 = st.columns([2, 1])
+            with r_col1:
+                if st.button("Save New Password & Sign In →", type="primary", use_container_width=True, key="save_reset_pw_btn"):
+                    if not new_pw_reset or not conf_pw_reset:
+                        st.error("Please enter and confirm your new password.")
+                    elif new_pw_reset != conf_pw_reset:
+                        st.error("Passwords do not match. Please re-enter.")
+                    else:
+                        ok_reset, msg_reset = set_local_password_for_user(verified_reset_email, new_pw_reset)
+                        if ok_reset:
+                            u_updated = get_user_by_email(verified_reset_email)
+                            st.session_state.pop("password_reset_verified_email", None)
+                            st.session_state.pop("password_reset_method", None)
+                            if u_updated:
+                                persist_authenticated_session(u_updated)
+                            st.success(msg_reset)
+                            time.sleep(0.35)
+                            st.rerun()
+                        else:
+                            st.error(msg_reset)
+            with r_col2:
+                if st.button("Cancel", use_container_width=True, key="cancel_reset_pw_btn"):
+                    st.session_state.pop("password_reset_verified_email", None)
+                    st.session_state.pop("password_reset_method", None)
+                    st.rerun()
+            return False
+
         if auth_tab_choice == "🚀 Sign In":
             if has_live_google_oauth:
                 render_google_sso_widget(
                     context_key=f"signin_{app_title[:6]}",
                     button_label="Sign in with Google",
                     dark_theme=is_dark,
+                    oauth_state="signin",
                 )
                 st.markdown('<div class="divider-or">OR SIGN IN WITH EMAIL & PASSWORD</div>', unsafe_allow_html=True)
 
@@ -1059,6 +1291,43 @@ def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨",
                         st.rerun()
                     else:
                         st.error(msg)
+
+            st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
+            with st.expander("🔑 Forgot Password? Create a new password", expanded=False):
+                if has_live_google_oauth:
+                    st.caption("For Google / Gmail accounts, verify with Google below to set or reset your local password:")
+                    render_google_sso_widget(
+                        context_key=f"reset_{app_title[:6]}",
+                        button_label="Verify with Google to Reset Password",
+                        dark_theme=is_dark,
+                        oauth_state="reset_password",
+                    )
+
+                if has_smtp_configured():
+                    st.markdown('<div class="divider-or">OR RESET WITH EMAIL VERIFICATION CODE</div>', unsafe_allow_html=True)
+                    otp_email = st.text_input("Registered Email Address", key="forgot_otp_email_input", placeholder="name@example.com")
+                    if st.button("Send 6-Digit Verification Code", key="send_reset_otp_btn", use_container_width=True):
+                        ok_s, msg_s = request_password_reset_otp(otp_email)
+                        if ok_s:
+                            st.session_state["otp_sent_to_email"] = otp_email.strip().lower()
+                            st.success(msg_s)
+                        else:
+                            st.error(msg_s)
+
+                    target_otp_email = st.session_state.get("otp_sent_to_email") or otp_email
+                    otp_code_input = st.text_input("6-Digit Verification Code", key="forgot_otp_code_input", placeholder="123456")
+                    if st.button("Verify Code & Create New Password →", key="verify_reset_otp_btn", use_container_width=True):
+                        ok_v, msg_v = verify_password_reset_otp(target_otp_email, otp_code_input)
+                        if ok_v:
+                            st.session_state["password_reset_verified_email"] = target_otp_email.strip().lower()
+                            st.session_state["password_reset_method"] = "smtp_otp"
+                            st.rerun()
+                        else:
+                            st.error(msg_v)
+                elif not has_live_google_oauth:
+                    st.info("Password reset via email verification requires SMTP_HOST, SMTP_USER, and SMTP_PASSWORD to be configured on the server.")
+                else:
+                    st.caption("Non-Google email OTP reset activates automatically when SMTP settings are configured on the server.")
 
         else:
             if has_live_google_oauth:
