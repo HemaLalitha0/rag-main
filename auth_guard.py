@@ -258,10 +258,18 @@ def register_user_account(
 
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute("SELECT id FROM users WHERE username = ? OR email = ?", (email_clean, email_clean))
+    cur.execute("SELECT id, auth_provider FROM users WHERE username = ? OR email = ?", (email_clean, email_clean))
     existing = cur.fetchone()
     if existing:
+        existing_provider = str(existing["auth_provider"] or "").lower()
         conn.close()
+        if existing_provider == "google":
+            return (
+                False,
+                "This email already has a Google Sign-In account (no local password is set yet). "
+                "Click 'Sign up with Google' / 'Sign in with Google' above to log in — once signed in, "
+                "you can optionally set a local password, or sign up using a different email address.",
+            )
         return False, "An account with this email address already exists. Please sign in."
 
     pwd_hash, salt = hash_password(password)
@@ -314,6 +322,41 @@ def authenticate_credentials(email: str, password: str) -> Tuple[bool, str, Opti
     conn.close()
 
     return True, "Welcome back!", user_dict
+
+
+def set_local_password_for_user(email: str, new_password: str) -> Tuple[bool, str]:
+    """Allow an already-authenticated Google SSO user to set a local password securely."""
+    init_auth_tables()
+    email_clean = (email or "").strip().lower()
+    if not email_clean:
+        return False, "No authenticated email found for this session."
+    pass_ok, pass_err = validate_password_strength(new_password)
+    if not pass_ok:
+        return False, pass_err
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT id, auth_provider FROM users WHERE username = ? OR email = ?", (email_clean, email_clean))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        return False, "Account record not found."
+
+    pwd_hash, salt = hash_password(new_password)
+    curr_provider = str(row["auth_provider"] or "google").lower()
+    next_provider = "google+local" if "google" in curr_provider else "local"
+    cur.execute(
+        "UPDATE users SET password_hash = ?, salt = ?, auth_provider = ? WHERE id = ?",
+        (pwd_hash, salt, next_provider, row["id"]),
+    )
+    conn.commit()
+    conn.close()
+
+    if isinstance(st.session_state.get("authenticated_user"), dict):
+        st.session_state["authenticated_user"]["auth_provider"] = next_provider
+        st.session_state["authenticated_user"]["password_hash"] = pwd_hash
+        st.session_state["authenticated_user"]["salt"] = salt
+    return True, "Local password saved! You can now sign in with either Google or your email and password."
 
 
 def authenticate_google_quick_user(email: str, full_name: str = "") -> Tuple[bool, str, Dict[str, Any]]:
@@ -815,11 +858,11 @@ def render_user_header(brand_name: str = "SHR Trinity"):
     display_name = user.get("full_name") or user.get("email") or user.get("username") or "Member"
     email = user.get("email") or user.get("username") or ""
     provider = (user.get("auth_provider") or "local").lower()
-    badge_text = "Google Verified" if provider == "google" else "Verified Member"
+    badge_text = "Google Verified" if "google" in provider else "Verified Member"
 
     st.markdown(
         f"""
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; margin-bottom: 18px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 18px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; margin-bottom: 10px;">
             <div style="display: flex; align-items: center; gap: 10px;">
                 <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #4285F4, #34A853); display: flex; align-items: center; justify-content: center; font-size: 0.82rem; font-weight: 700; color: #FFF;">
                     {display_name[0].upper()}
@@ -836,6 +879,22 @@ def render_user_header(brand_name: str = "SHR Trinity"):
         """,
         unsafe_allow_html=True,
     )
+
+    if provider == "google" and email:
+        with st.expander("🔑 Optional: Set a local password for Email + Password sign-in", expanded=False):
+            p_key = f"set_local_pw_{brand_name}"
+            new_pw = st.text_input("New Password", type="password", key=f"{p_key}_1", placeholder="Min. 8 chars, A-Z, 0-9, symbol")
+            conf_pw = st.text_input("Confirm Password", type="password", key=f"{p_key}_2", placeholder="Re-enter password")
+            if st.button("Save Local Password", key=f"{p_key}_btn"):
+                if new_pw != conf_pw:
+                    st.error("Passwords do not match.")
+                else:
+                    ok_pw, msg_pw = set_local_password_for_user(email, new_pw)
+                    if ok_pw:
+                        st.success(msg_pw)
+                        st.rerun()
+                    else:
+                        st.error(msg_pw)
 
 
 def render_auth_page(app_title: str, app_subtitle: str, icon_emoji: str = "✨", dark_mode: bool = False) -> bool:
