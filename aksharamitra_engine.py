@@ -1170,12 +1170,14 @@ def transcribe_reading_audio(
     audio_bytes: bytes,
     language: str = "Telugu",
     filename_hint: str = "student_reading.wav",
+    browser_transcript: str = "",
 ) -> Dict[str, Any]:
     """
     Transcribe recorded/uploaded student reading audio with language awareness ('te' / 'en').
-    Delegates to `audio_service.transcribe_audio_bytes_detailed` when compatible, and falls back
-    to pure-stdlib Groq Whisper REST transcription so containerized deployments without `groq`
-    SDK installed (or older baked audio_service images) still work reliably for Telugu & English.
+    Priority:
+      1. Groq Whisper (`whisper-large-v3`) via `audio_service` or stdlib REST when `GROQ_API_KEY` is configured.
+      2. Free zero-key `SpeechRecognition` (`recognize_google` with `te-IN`/`en-IN` via `flac-linux-x86_64`).
+      3. Browser Web Speech (`webkitSpeechRecognition`) live transcript captured during recording.
     """
     import inspect
     import urllib.request
@@ -1183,6 +1185,7 @@ def transcribe_reading_audio(
 
     t0 = time.perf_counter()
     lang_code = "te" if (language or "").strip().lower().startswith("te") else "en"
+    browser_clean = (browser_transcript or "").strip()
 
     try:
         import audio_service
@@ -1193,13 +1196,24 @@ def transcribe_reading_audio(
                 filename_hint=filename_hint,
                 language=lang_code,
             )
-            if res.get("text") or not ("ModuleNotFoundError" in str(res.get("error") or "")):
+            if res.get("text"):
                 return res
             audio_metrics = res.get("audio_metrics") or {}
-        else:
-            # Older baked audio_service in non-rebuilt Docker image: run VAD check then REST Whisper with language
-            filtered_bytes, audio_metrics = audio_service.analyze_and_filter_wav_bytes(audio_bytes)
             if audio_metrics.get("is_likely_speech", 1.0) <= 0.0:
+                if browser_clean:
+                    return {
+                        "text": browser_clean,
+                        "provider": f"Browser WebSpeech ({'te-IN' if lang_code == 'te' else 'en-IN'})",
+                        "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                        "audio_size_bytes": len(audio_bytes or b""),
+                        "audio_metrics": audio_metrics,
+                        "rejected_reason": None,
+                        "error": None,
+                    }
+                return res
+        else:
+            filtered_bytes, audio_metrics = audio_service.analyze_and_filter_wav_bytes(audio_bytes)
+            if audio_metrics.get("is_likely_speech", 1.0) <= 0.0 and not browser_clean:
                 return {
                     "text": "",
                     "provider": "VAD",
@@ -1213,7 +1227,7 @@ def transcribe_reading_audio(
     except Exception:
         audio_metrics = {}
 
-    if not audio_bytes or len(audio_bytes) < 400:
+    if (not audio_bytes or len(audio_bytes) < 400) and not browser_clean:
         return {
             "text": "",
             "provider": "None",
@@ -1224,79 +1238,98 @@ def transcribe_reading_audio(
             "error": "Audio buffer too small.",
         }
 
+    # Try direct Groq REST if key is available (covers un-rebuilt image or older audio_service)
     groq_key = _lookup_stt_secret("GROQ_API_KEY") or _lookup_stt_secret("GROQ_KEY")
-    if not groq_key:
-        return {
-            "text": "",
-            "provider": "None",
-            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "audio_size_bytes": len(audio_bytes),
-            "audio_metrics": audio_metrics,
-            "rejected_reason": "Missing GROQ_API_KEY for speech recognition.",
-            "error": "Missing GROQ_API_KEY in .streamlit/secrets.toml or environment.",
-        }
-
-    fname = (
-        filename_hint
-        if filename_hint.endswith((".wav", ".mp3", ".m4a", ".ogg", ".webm"))
-        else "recording.wav"
-    )
-    boundary = f"----AksharaMitra{uuid.uuid4().hex}"
-    body = b"".join([
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3\r\n".encode("utf-8"),
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{lang_code}\r\n".encode("utf-8"),
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"temperature\"\r\n\r\n0.0\r\n".encode("utf-8"),
-        (
-            f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'
-            f"Content-Type: application/octet-stream\r\n\r\n"
-        ).encode("utf-8"),
-        audio_bytes,
-        f"\r\n--{boundary}--\r\n".encode("utf-8"),
-    ])
-
-    try:
-        req = urllib.request.Request(
-            "https://api.groq.com/openai/v1/audio/transcriptions",
-            data=body,
-            headers={
-                "Authorization": f"Bearer {groq_key}",
-                "Content-Type": f"multipart/form-data; boundary={boundary}",
-            },
-            method="POST",
+    last_err = None
+    if groq_key and audio_bytes and len(audio_bytes) >= 400:
+        fname = (
+            filename_hint
+            if filename_hint.endswith((".wav", ".mp3", ".m4a", ".ogg", ".webm"))
+            else "recording.wav"
         )
-        with urllib.request.urlopen(req, timeout=15.0) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        text = (payload.get("text") or "").strip()
-        if not text:
-            return {
-                "text": "",
-                "provider": f"Groq Whisper REST (lang={lang_code})",
-                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-                "audio_size_bytes": len(audio_bytes),
-                "audio_metrics": audio_metrics,
-                "rejected_reason": "No recognizable speech was found in the recording.",
-                "error": None,
-            }
+        boundary = f"----AksharaMitra{uuid.uuid4().hex}"
+        body = b"".join([
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3\r\n".encode("utf-8"),
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{lang_code}\r\n".encode("utf-8"),
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"temperature\"\r\n\r\n0.0\r\n".encode("utf-8"),
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+                f"Content-Type: application/octet-stream\r\n\r\n"
+            ).encode("utf-8"),
+            audio_bytes,
+            f"\r\n--{boundary}--\r\n".encode("utf-8"),
+        ])
+        try:
+            req = urllib.request.Request(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                data=body,
+                headers={
+                    "Authorization": f"Bearer {groq_key}",
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=15.0) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            text = (payload.get("text") or "").strip()
+            if text:
+                return {
+                    "text": text,
+                    "provider": f"Groq Whisper REST (lang={lang_code})",
+                    "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                    "audio_size_bytes": len(audio_bytes),
+                    "audio_metrics": audio_metrics,
+                    "rejected_reason": None,
+                    "error": None,
+                }
+        except Exception as exc:
+            last_err = f"Groq Whisper REST: {type(exc).__name__}"
+
+    # Zero-key SpeechRecognition fallback (if Groq unavailable/missing)
+    if audio_bytes and len(audio_bytes) >= 400:
+        try:
+            import io
+            import speech_recognition as sr
+            sr_lang = "te-IN" if lang_code == "te" else "en-IN"
+            rec = sr.Recognizer()
+            with sr.AudioFile(io.BytesIO(audio_bytes)) as src:
+                aud = rec.record(src)
+            sr_txt = (rec.recognize_google(aud, language=sr_lang) or "").strip()
+            if sr_txt:
+                return {
+                    "text": sr_txt,
+                    "provider": f"SpeechRecognition (Google {sr_lang})",
+                    "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                    "audio_size_bytes": len(audio_bytes),
+                    "audio_metrics": audio_metrics,
+                    "rejected_reason": None,
+                    "error": None,
+                }
+        except Exception as exc:
+            last_err = f"SpeechRecognition: {type(exc).__name__}"
+
+    # Browser live WebSpeech fallback (works completely free in Chrome/Edge with zero backend keys)
+    if browser_clean:
         return {
-            "text": text,
-            "provider": f"Groq Whisper REST (lang={lang_code})",
+            "text": browser_clean,
+            "provider": f"Browser WebSpeech ({'te-IN' if lang_code == 'te' else 'en-IN'})",
             "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "audio_size_bytes": len(audio_bytes),
+            "audio_size_bytes": len(audio_bytes or b""),
             "audio_metrics": audio_metrics,
             "rejected_reason": None,
             "error": None,
         }
-    except Exception as exc:
-        return {
-            "text": "",
-            "provider": "Groq Whisper REST",
-            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "audio_size_bytes": len(audio_bytes),
-            "audio_metrics": audio_metrics,
-            "rejected_reason": f"Speech recognition request failed: {type(exc).__name__}",
-            "error": str(exc),
-        }
+
+    return {
+        "text": "",
+        "provider": "None",
+        "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        "audio_size_bytes": len(audio_bytes or b""),
+        "audio_metrics": audio_metrics,
+        "rejected_reason": last_err or "Speech recognition returned no text (ensure GROQ_API_KEY is set or speak clearly in Chrome/Edge).",
+        "error": last_err or "No transcript obtained",
+    }
 
 
 # ============================================================================

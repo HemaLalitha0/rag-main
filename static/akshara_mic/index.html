@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; padding: 2px; background: transparent; color: #0f172a; }
+  .card {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    border: none;
+    border-radius: 9px;
+    padding: 9px 15px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: transform 0.1s ease, opacity 0.15s ease;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-rec { background: #1e40af; color: #ffffff; }
+  .btn-stop { background: #dc2626; color: #ffffff; animation: pulse 1.3s infinite; }
+  .btn-reset { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 7px 12px; font-size: 0.82rem; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+    70% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+  }
+  .timer {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #1e3a8a;
+    background: #eff6ff;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid #bfdbfe;
+  }
+  .meter-wrap {
+    margin-top: 10px;
+    background: #e2e8f0;
+    height: 7px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: none;
+  }
+  .meter-bar {
+    height: 100%;
+    width: 4%;
+    background: linear-gradient(90deg, #0d9488, #2563eb);
+    transition: width 0.08s linear;
+  }
+  .status {
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: #475569;
+    line-height: 1.45;
+  }
+  .status.err { color: #b91c1c; font-weight: 600; }
+  .status.ok { color: #15803d; font-weight: 600; }
+  .preview-box {
+    margin-top: 8px;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  audio { width: 100%; height: 34px; }
+  .transcript-chip {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    color: #334155;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="row">
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button id="btnStart" class="btn btn-rec" type="button">🎙️ Start Recording</button>
+      <button id="btnStop" class="btn btn-stop" type="button" style="display:none;">⏹️ Stop & Save</button>
+      <button id="btnReset" class="btn btn-reset" type="button" style="display:none;">🔄 Record Again</button>
+    </div>
+    <div id="timerEl" class="timer">00:00</div>
+  </div>
+
+  <div id="meterWrap" class="meter-wrap"><div id="meterBar" class="meter-bar"></div></div>
+  <div id="statusEl" class="status">Click <b>Start Recording</b> and allow microphone access to read aloud.</div>
+  <div id="transcriptChip" class="transcript-chip"></div>
+  <div id="previewBox" class="preview-box">
+    <audio id="audioEl" controls></audio>
+  </div>
+</div>
+
+<script>
+(function () {
+  const TARGET_SR = 8000;
+  let componentLang = "te-IN";
+  let lastResetToken = null;
+  let recording = false;
+  let audioCtx = null;
+  let mediaStream = null;
+  let sourceNode = null;
+  let procNode = null;
+  let chunks = [];
+  let inputSampleRate = 48000;
+  let startMs = 0;
+  let timerId = null;
+  let recognition = null;
+  let liveFinalText = "";
+  let liveInterimText = "";
+  let currentBlobUrl = null;
+  let seqId = 0;
+
+  const btnStart = document.getElementById("btnStart");
+  const btnStop = document.getElementById("btnStop");
+  const btnReset = document.getElementById("btnReset");
+  const timerEl = document.getElementById("timerEl");
+  const meterWrap = document.getElementById("meterWrap");
+  const meterBar = document.getElementById("meterBar");
+  const statusEl = document.getElementById("statusEl");
+  const previewBox = document.getElementById("previewBox");
+  const audioEl = document.getElementById("audioEl");
+  const transcriptChip = document.getElementById("transcriptChip");
+
+  function postToStreamlit(type, payload) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, payload || {}), "*");
+  }
+
+  function updateHeight() {
+    requestAnimationFrame(function () {
+      const h = Math.max(96, document.body.scrollHeight + 6);
+      postToStreamlit("streamlit:setFrameHeight", { height: h });
+    });
+  }
+
+  function setStatus(html, cls) {
+    statusEl.className = "status" + (cls ? " " + cls : "");
+    statusEl.innerHTML = html;
+    updateHeight();
+  }
+
+  function fmtTime(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const mm = String(Math.floor(s / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return mm + ":" + ss;
+  }
+
+  function encodeWavFromChunks(floatChunks, srcRate, dstRate) {
+    let totalLen = 0;
+    for (let i = 0; i < floatChunks.length; i++) totalLen += floatChunks[i].length;
+    const merged = new Float32Array(totalLen);
+    let off = 0;
+    for (let i = 0; i < floatChunks.length; i++) {
+      merged.set(floatChunks[i], off);
+      off += floatChunks[i].length;
+    }
+
+    const ratio = srcRate / dstRate;
+    const outLen = Math.max(1, Math.round(merged.length / ratio));
+    const downsampled = new Int16Array(outLen);
+    let outIdx = 0;
+    let srcIdx = 0;
+    while (outIdx < outLen) {
+      const nextSrcIdx = Math.min(merged.length, Math.round((outIdx + 1) * ratio));
+      let acc = 0;
+      let cnt = 0;
+      for (let j = srcIdx; j < nextSrcIdx; j++) {
+        acc += merged[j];
+        cnt++;
+      }
+      const val = cnt > 0 ? acc / cnt : (merged[srcIdx] || 0);
+      const clipped = Math.max(-1, Math.min(1, val));
+      downsampled[outIdx] = clipped < 0 ? clipped * 32768 : clipped * 32767;
+      outIdx++;
+      srcIdx = nextSrcIdx;
+    }
+
+    const buf = new ArrayBuffer(44 + downsampled.length * 2);
+    const view = new DataView(buf);
+    function wrStr(offset, str) {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    }
+    wrStr(0, "RIFF");
+    view.setUint32(4, 36 + downsampled.length * 2, true);
+    wrStr(8, "WAVE");
+    wrStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, dstRate, true);
+    view.setUint32(28, dstRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    wrStr(36, "data");
+    view.setUint32(40, downsampled.length * 2, true);
+
+    let byteOff = 44;
+    for (let i = 0; i < downsampled.length; i++) {
+      view.setInt16(byteOff, downsampled[i], true);
+      byteOff += 2;
+    }
+    return new Uint8Array(buf);
+  }
+
+  function bytesToBase64(u8) {
+    let bin = "";
+    const CHUNK = 8192;
+    for (let i = 0; i < u8.length; i += CHUNK) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK));
+    }
+    return btoa(bin);
+  }
+
+  function stopTracksAndAudio() {
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch (e) {}
+      recognition = null;
+    }
+    if (procNode) { try { procNode.disconnect(); } catch (e) {} procNode = null; }
+    if (sourceNode) { try { sourceNode.disconnect(); } catch (e) {} sourceNode = null; }
+    if (mediaStream) {
+      try { mediaStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      mediaStream = null;
+    }
+    if (audioCtx) {
+      try { audioCtx.close(); } catch (e) {}
+      audioCtx = null;
+    }
+  }
+
+  function startSpeechRecognizerIfSupported() {
+    liveFinalText = "";
+    liveInterimText = "";
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    try {
+      const rec = new SR();
+      rec.lang = componentLang || "te-IN";
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = function (evt) {
+        let fText = "";
+        let iText = "";
+        for (let i = 0; i < evt.results.length; i++) {
+          const piece = (evt.results[i][0] && evt.results[i][0].transcript) || "";
+          if (evt.results[i].isFinal) fText += piece + " ";
+          else iText += piece;
+        }
+        liveFinalText = fText.trim();
+        liveInterimText = iText.trim();
+        const combined = (liveFinalText + " " + liveInterimText).trim();
+        if (combined) {
+          transcriptChip.style.display = "block";
+          transcriptChip.textContent = "Heard: " + combined;
+          updateHeight();
+        }
+      };
+      rec.onerror = function () {};
+      rec.onend = function () {
+        if (recording && recognition === rec) {
+          try { rec.start(); } catch (e) {}
+        }
+      };
+      rec.start();
+      recognition = rec;
+    } catch (e) {
+      recognition = null;
+    }
+  }
+
+  btnStart.addEventListener("click", async function () {
+    if (recording) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("⚠️ Microphone API not supported in this browser. Please upload a .wav/.mp3 file below.", "err");
+      return;
+    }
+    try {
+      if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+      previewBox.style.display = "none";
+      transcriptChip.style.display = "none";
+      transcriptChip.textContent = "";
+      chunks = [];
+
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      inputSampleRate = audioCtx.sampleRate || 48000;
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+      procNode = audioCtx.createScriptProcessor(4096, 1, 1);
+      procNode.onaudioprocess = function (ev) {
+        if (!recording) return;
+        const ch = ev.inputBuffer.getChannelData(0);
+        chunks.push(new Float32Array(ch));
+        let sum = 0;
+        for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+        const rms = Math.sqrt(sum / ch.length);
+        const pct = Math.min(100, Math.max(5, Math.round(rms * 420)));
+        meterBar.style.width = pct + "%";
+      };
+      const zeroGain = audioCtx.createGain();
+      zeroGain.gain.value = 0.0;
+      sourceNode.connect(procNode);
+      procNode.connect(zeroGain);
+      zeroGain.connect(audioCtx.destination);
+
+      recording = true;
+      startMs = Date.now();
+      timerEl.textContent = "00:00";
+      btnStart.style.display = "none";
+      btnReset.style.display = "none";
+      btnStop.style.display = "inline-flex";
+      meterWrap.style.display = "block";
+      setStatus("🔴 Recording in progress... Speak clearly, then press <b>Stop &amp; Save</b>.");
+
+      startSpeechRecognizerIfSupported();
+      timerId = setInterval(function () {
+        timerEl.textContent = fmtTime(Date.now() - startMs);
+      }, 250);
+    } catch (err) {
+      stopTracksAndAudio();
+      recording = false;
+      const msg = (err && err.name === "NotAllowedError")
+        ? "Microphone permission was denied. Allow microphone access in browser settings and try again."
+        : ("Could not start microphone: " + ((err && err.message) || err));
+      setStatus("⚠️ " + msg, "err");
+    }
+  });
+
+  btnStop.addEventListener("click", function () {
+    if (!recording) return;
+    recording = false;
+    const elapsedMs = Date.now() - startMs;
+    const capturedTranscript = (liveFinalText + " " + liveInterimText).trim();
+    const capturedChunks = chunks.slice();
+    const sr = inputSampleRate;
+
+    stopTracksAndAudio();
+    btnStop.style.display = "none";
+    meterWrap.style.display = "none";
+    btnStart.style.display = "inline-flex";
+
+    if (!capturedChunks.length) {
+      setStatus("⚠️ No audio captured. Please try recording again.", "err");
+      return;
+    }
+
+    const wavBytes = encodeWavFromChunks(capturedChunks, sr, TARGET_SR);
+    const blob = new Blob([wavBytes], { type: "audio/wav" });
+    currentBlobUrl = URL.createObjectURL(blob);
+    audioEl.src = currentBlobUrl;
+    previewBox.style.display = "flex";
+    btnReset.style.display = "inline-flex";
+
+    const durSec = Math.max(1.0, Math.round(elapsedMs / 100) / 10);
+    const kb = Math.round((wavBytes.length / 1024) * 10) / 10;
+    setStatus("✅ Recorded " + fmtTime(elapsedMs) + " (" + kb + " KB). Click <b>Transcribe &amp; Analyze Recorded Audio Now</b> below!", "ok");
+
+    seqId += 1;
+    postToStreamlit("streamlit:setComponentValue", {
+      dataType: "json",
+      value: {
+        seq: seqId,
+        audio_b64: bytesToBase64(wavBytes),
+        live_transcript: capturedTranscript,
+        duration_sec: durSec,
+        size_bytes: wavBytes.length,
+        mime: "audio/wav"
+      }
+    });
+  });
+
+  btnReset.addEventListener("click", function () {
+    recording = false;
+    stopTracksAndAudio();
+    if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
+    audioEl.removeAttribute("src");
+    previewBox.style.display = "none";
+    transcriptChip.style.display = "none";
+    transcriptChip.textContent = "";
+    btnReset.style.display = "none";
+    timerEl.textContent = "00:00";
+    setStatus("Click <b>Start Recording</b> and allow microphone access to read aloud.");
+    seqId += 1;
+    postToStreamlit("streamlit:setComponentValue", {
+      dataType: "json",
+      value: { seq: seqId, cleared: true }
+    });
+  });
+
+  window.addEventListener("message", function (event) {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    const args = event.data.args || {};
+    if (args.lang) componentLang = args.lang;
+    if (args.reset_token && args.reset_token !== lastResetToken) {
+      lastResetToken = args.reset_token;
+    }
+    updateHeight();
+  });
+
+  postToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+  updateHeight();
+})();
+</script>
+</body>
+</html>
