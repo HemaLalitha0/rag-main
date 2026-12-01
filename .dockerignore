@@ -4,6 +4,9 @@
 
 # Secrets & Environment Files (NEVER bake into Docker image)
 .streamlit/secrets.toml
+.streamlit/secrets.yaml
+secrets.yaml
+*.secrets.yaml
 client_secret.json
 .env
 *.env

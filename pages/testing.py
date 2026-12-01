@@ -595,7 +595,12 @@ with nav_c6:
 # ---------------------------
 if is_logged_in:
     if st.button("🚪 Logout", key="logout_btn", use_container_width=True):
-        for k in ["logged_in", "username", "is_premium", "is_admin", "user_id"]:
+        try:
+            import auth_guard
+            auth_guard.clear_authenticated_session()
+        except Exception:
+            pass
+        for k in ["logged_in", "username", "is_premium", "is_admin", "user_id", "authenticated_user"]:
             if k in st.session_state:
                 del st.session_state[k]
         st.success("You have been logged out. Redirecting to login...")

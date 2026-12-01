@@ -670,16 +670,16 @@ def main():
 
     # Proper logout button implementation - THIS IS THE CORRECT WAY
     if st.button(" Logout", key="logout_btn", use_container_width=True):
+        try:
+            import auth_guard
+            auth_guard.clear_authenticated_session()
+        except Exception:
+            pass
         # Clear ALL authentication-related session state
         st.session_state.logged_in = False
-        if 'username' in st.session_state:
-            del st.session_state.username
-        if 'is_premium' in st.session_state:
-            del st.session_state.is_premium
-        if 'is_admin' in st.session_state:
-            del st.session_state.is_admin
-        if 'user_id' in st.session_state:
-            del st.session_state.user_id
+        for k in ["username", "is_premium", "is_admin", "user_id", "authenticated_user"]:
+            if k in st.session_state:
+                del st.session_state[k]
 
         # Force immediate rerun to update UI
         st.rerun()

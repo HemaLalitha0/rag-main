@@ -5,6 +5,9 @@ __pycache__/
 
 # Secrets & credentials (kept locally, never pushed to GitHub)
 .streamlit/secrets.toml
+.streamlit/secrets.yaml
+secrets.yaml
+*.secrets.yaml
 client_secret.json
 *.env
 .env
