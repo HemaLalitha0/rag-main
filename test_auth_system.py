@@ -63,9 +63,11 @@ def run_all_tests() -> None:
         _, _, redir_sp = auth_guard._get_google_oauth_config("mockmate")
         check("Untrusted Host header spoof rejected by redirect allowlist", redir_sp == "https://mockmate.shrtrinity.io/", redir_sp)
 
-    # Isolate database for auth flow tests
+    # Isolate database for auth flow tests (honored even across Streamlit importlib.reload)
     tmp_db = os.path.join(tempfile.gettempdir(), f"shr_auth_test_{int(time.time())}.db")
     orig_db = auth_guard.DB_PATH
+    orig_env = os.environ.get("SHR_AUTH_DB_PATH")
+    os.environ["SHR_AUTH_DB_PATH"] = tmp_db
     auth_guard.DB_PATH = tmp_db
     try:
         auth_guard.init_auth_tables()
@@ -270,6 +272,10 @@ def run_all_tests() -> None:
             sec_a not in html_out and "GOCSPX" not in html_out and cid_a in html_out,
         )
     finally:
+        if orig_env is None:
+            os.environ.pop("SHR_AUTH_DB_PATH", None)
+        else:
+            os.environ["SHR_AUTH_DB_PATH"] = orig_env
         auth_guard.DB_PATH = orig_db
         if os.path.exists(tmp_db):
             os.remove(tmp_db)

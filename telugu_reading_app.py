@@ -4,6 +4,7 @@ An Education Technology Innovation by SHR Trinity
 Core Streamlit UI Module
 """
 import base64
+import html as _html
 import json
 import os
 import time
@@ -13,6 +14,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+import auth_guard
 import telugu_reading_data as data
 import aksharamitra_engine as engine
 from audio_service import transcribe_audio_bytes_detailed
@@ -378,24 +380,88 @@ def inject_custom_styles():
 # ============================================================================
 # 2. SESSION STATE MANAGEMENT
 # ============================================================================
+def get_active_authenticated_student() -> dict:
+    """
+    Build the active student's profile and real database statistics strictly from the
+    currently authenticated account (`authenticated_user`). Never returns demo/other user data.
+    """
+    auth_user = st.session_state.get("authenticated_user") or {}
+    email = str(auth_user.get("email") or auth_user.get("username") or "").strip().lower()
+    student_id = auth_guard.get_authenticated_user_id(auth_user)
+    if not student_id:
+        student_id = "USR-GUEST"
+    display_name = auth_guard.derive_display_name(str(auth_user.get("full_name") or ""), email)
+    summary = engine.get_student_dashboard_summary(student_id)
+    grade = str(st.session_state.get("selected_grade") or auth_user.get("grade_class") or "Class 4")
+
+    if summary["completed_assessments"] == 0:
+        reading_level = "New Learner"
+    elif summary["avg_accuracy"] >= 90.0:
+        reading_level = "Advanced Reader (Level 4)"
+    elif summary["avg_accuracy"] >= 75.0:
+        reading_level = "Proficient Reader (Level 3)"
+    else:
+        reading_level = "Developing Reader (Level 2)"
+
+    return {
+        "student_id": student_id,
+        "email": email,
+        "name": display_name,
+        "name_te": display_name,
+        "grade": grade,
+        "reading_level": reading_level,
+        "preferred_lang": st.session_state.get("selected_language", "Telugu"),
+        "summary": summary,
+        "streak_days": summary["streak_days"],
+        "completed_assessments": summary["completed_assessments"],
+        "avg_accuracy": summary["avg_accuracy"],
+        "avg_wpm": summary["avg_wpm"],
+        "sessions_started": summary["sessions_started"],
+        "achievements_earned": summary["achievements_earned"],
+        "reading_progress_pct": summary["reading_progress_pct"],
+    }
+
+
 def init_session_state():
-    """Initialize state variables with default prototype selections."""
+    """Initialize state variables cleanly scoped to the authenticated user."""
+    auth_user = st.session_state.get("authenticated_user") or {}
+    curr_user_id = auth_guard.get_authenticated_user_id(auth_user) or "USR-GUEST"
+    prev_user_id = st.session_state.get("_akshara_active_user_key")
+
+    # Reset per-session transient state whenever account changes so users never see prior user data
+    if prev_user_id is not None and prev_user_id != curr_user_id:
+        for k in (
+            "live_eval_result",
+            "live_eval_timestamp",
+            "recorded_student_audio_bytes",
+            "companion_chat_history",
+            "custom_passage",
+            "assessment_submitted",
+            "last_assessment_used_mic",
+            "role_initialized_from_auth",
+            "manual_transcript_override",
+        ):
+            st.session_state.pop(k, None)
+        st.session_state["active_screen"] = "student_dashboard"
+    st.session_state["_akshara_active_user_key"] = curr_user_id
+
+    default_grade = str(auth_user.get("grade_class") or "Class 4")
     defaults = {
         "active_screen": "student_dashboard",
-        "selected_student_id": "AP-EDU-2026-0412",  # Ananya Reddy
-        "selected_grade": "Class 4",
+        "selected_student_id": curr_user_id,
+        "selected_grade": default_grade,
         "selected_language": "Telugu",
         "selected_difficulty": "Intermediate",
         "is_recording": False,
-        "recording_elapsed": 42,
+        "recording_elapsed": 0,
         "assessment_submitted": False,
         "active_word_detail": None,
         "teacher_filter_grade": "All",
         "teacher_filter_lang": "All",
         "teacher_filter_status": "All",
-        "selected_teacher_student_id": "AP-EDU-2026-0412",
         "reading_font_size": "Large (పిల్లలకు అనుకూలం)",
         "live_eval_result": None,
+        "live_eval_timestamp": None,
         "custom_passage": None,
         "virtual_kb_buffer": "",
         "selected_gunintham_consonant": "క",
@@ -407,6 +473,7 @@ def init_session_state():
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
+    st.session_state["selected_student_id"] = curr_user_id
 
     # Check query params for deep-linking, direct navigation, or automated preview
     try:
@@ -561,31 +628,17 @@ def render_sidebar():
 
         st.markdown("---")
 
-        # Active Student Selector
-        st.markdown("#### 👤 Student Profile Switch")
-        student_names = {s["student_id"]: f"{s['avatar']} {s['name']} ({s['grade']})" for s in data.STUDENT_PROFILES}
-        current_id = st.session_state["selected_student_id"]
-        selected_id = st.selectbox(
-            "Select Student Profile:",
-            options=list(student_names.keys()),
-            format_func=lambda x: student_names[x],
-            index=list(student_names.keys()).index(current_id) if current_id in student_names else 0,
-            key="student_selector_widget",
-        )
-        if selected_id != st.session_state["selected_student_id"]:
-            st.session_state["selected_student_id"] = selected_id
-            curr_student = data.get_student_by_id(selected_id)
-            st.session_state["selected_grade"] = curr_student["grade"]
-            st.session_state["selected_language"] = curr_student["preferred_lang"]
-            st.rerun()
-
-        active_student = data.get_student_by_id(st.session_state["selected_student_id"])
-        active_gam = engine.get_student_gamification_profile(active_student["student_id"], active_student)
+        # Active Logged-In Account Summary (Strictly isolated per user)
+        st.markdown("#### 👤 Your Account")
+        active_student = get_active_authenticated_student()
+        summary = active_student["summary"]
+        safe_email = active_student["email"] or "Not provided"
         st.info(
-            f"**School:** {active_student['school']}\n\n"
-            f"**District:** {active_student['district']}\n\n"
-            f"**Reading Level:** {active_student['reading_level']}\n\n"
-            f"**Streak:** {active_gam['streak_days']} days 🔥"
+            f"**Name:** {active_student['name']}\n\n"
+            f"**Email:** {safe_email}\n\n"
+            f"**Account ID:** `{active_student['student_id']}`\n\n"
+            f"**Level:** {active_student['reading_level']}\n\n"
+            f"**Streak:** {summary['streak_days']} days"
         )
 
         st.markdown("---")
@@ -601,28 +654,34 @@ def render_sidebar():
 # 4. SCREEN 1: STUDENT DASHBOARD
 # ============================================================================
 def render_student_dashboard():
-    """Render Student Dashboard: Welcome, Profile, Grade, Language, Difficulty selection."""
-    student = data.get_student_by_id(st.session_state["selected_student_id"])
-    gam_prof = engine.get_student_gamification_profile(student["student_id"], student)
+    """Render personalized Student Dashboard strictly from the authenticated user's real DB records."""
+    student = get_active_authenticated_student()
+    summary = student["summary"]
+    safe_name = _html.escape(student["name"])
+    safe_email = _html.escape(student["email"] or "Not provided")
+    initial_char = _html.escape(student["name"][0].upper() if student["name"] else "L")
+    is_new_user = (summary["sessions_started"] == 0 and summary["completed_records"] == 0)
 
-    # Welcome Banner
+    # Personalized Welcome Banner
     st.markdown(
         f"""
         <div class="student-profile-badge">
-            <div class="student-avatar">{student['avatar']}</div>
+            <div class="student-avatar" style="background: linear-gradient(135deg, #1e40af, #0d9488); color: #ffffff; font-weight: 800; font-size: 1.5rem;">
+                {initial_char}
+            </div>
             <div style="flex: 1;">
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                     <h2 style="margin: 0; color: #1e3a8a; font-size: 1.45rem;">
-                        స్వాగతం, {student['name_te']}! ({student['name']})
+                        Welcome back, {safe_name}! (స్వాగతం, {safe_name})
                     </h2>
-                    <span class="status-pill status-proficient">{student['reading_level']}</span>
+                    <span class="status-pill status-proficient">{_html.escape(student['reading_level'])}</span>
                 </div>
                 <div style="font-size: 0.88rem; color: #475569; margin-top: 4px;">
-                    🏫 <b>{student['school']}</b> • {student['district']} District | <b>Roll No:</b> {student['roll_no']} | <b>ID:</b> {student['student_id']}
+                    <b>Email:</b> {safe_email} &nbsp;&bull;&nbsp; <b>Grade:</b> {_html.escape(student['grade'])} &nbsp;&bull;&nbsp; <b>Account ID:</b> {_html.escape(student['student_id'])}
                 </div>
             </div>
             <div style="text-align: right; border-left: 2px dashed #93c5fd; padding-left: 18px;">
-                <div style="font-size: 1.4rem; font-weight: 800; color: #ea580c;">🔥 {gam_prof['streak_days']} Days</div>
+                <div style="font-size: 1.4rem; font-weight: 800; color: #ea580c;">🔥 {summary['streak_days']} Days</div>
                 <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">ACTIVE READING STREAK</div>
             </div>
         </div>
@@ -630,15 +689,21 @@ def render_student_dashboard():
         unsafe_allow_html=True,
     )
 
-    # 4-Column Highlights (Single Source of Truth from gam_prof)
+    if is_new_user:
+        st.info(
+            "Your reading journey starts here! Complete your first reading activity to see your progress and achievements."
+        )
+
+    st.markdown("#### Your Reading Overview")
+    # 4-Column Highlights (100% real user DB records, starting at 0 for new users)
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         st.markdown(
             f"""
             <div class="metric-card green-top">
-                <div class="metric-lbl">Assessments Completed</div>
-                <div class="metric-val">{gam_prof['completed_assessments']}</div>
-                <div class="metric-sub">⭐ 100% on schedule</div>
+                <div class="metric-lbl">Total Reading Sessions</div>
+                <div class="metric-val">{summary['sessions_started']}</div>
+                <div class="metric-sub">{"No sessions started yet" if summary['sessions_started'] == 0 else f"{summary['points']} XP earned"}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -647,9 +712,9 @@ def render_student_dashboard():
         st.markdown(
             f"""
             <div class="metric-card">
-                <div class="metric-lbl">Avg Reading Accuracy</div>
-                <div class="metric-val">{student['avg_accuracy']}%</div>
-                <div class="metric-sub">📈 +4.2% this term</div>
+                <div class="metric-lbl">Completed Assessments</div>
+                <div class="metric-val">{summary['completed_assessments']}</div>
+                <div class="metric-sub">{"Completed Records: 0" if summary['completed_records'] == 0 else f"Completed Records: {summary['completed_records']}"}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -657,21 +722,27 @@ def render_student_dashboard():
     with c3:
         st.markdown(
             f"""
-            <div class="metric-card purple-top">
-                <div class="metric-lbl">Reading Speed</div>
-                <div class="metric-val">{student['avg_wpm']} <span style="font-size: 1rem;">WPM</span></div>
-                <div class="metric-sub">🎯 Target: 75 WPM</div>
+            <div class="metric-card amber-top">
+                <div class="metric-lbl">Achievements Earned</div>
+                <div class="metric-val">{summary['achievements_earned']}</div>
+                <div class="metric-sub">{"Complete a reading to unlock badges" if summary['achievements_earned'] == 0 else _html.escape(", ".join(summary["badges"][:2]))}</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
     with c4:
+        prog_display = f"{int(round(summary['reading_progress_pct']))}%"
+        acc_sub = (
+            "Start your first activity"
+            if summary["completed_assessments"] == 0
+            else f"Avg Accuracy: {summary['avg_accuracy']}% • {summary['avg_wpm']} WPM"
+        )
         st.markdown(
             f"""
-            <div class="metric-card amber-top">
-                <div class="metric-lbl">Badges Earned</div>
-                <div class="metric-val">{len(gam_prof['badges'])} 🏅</div>
-                <div class="metric-sub">Next: Fluent Orator</div>
+            <div class="metric-card purple-top">
+                <div class="metric-lbl">Reading Progress</div>
+                <div class="metric-val">{prog_display}</div>
+                <div class="metric-sub">{acc_sub}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -778,40 +849,50 @@ def render_student_dashboard():
             type="primary",
             use_container_width=True,
         ):
+            engine.record_reading_session_started(
+                student_id=student["student_id"],
+                student_name=student["name"],
+                grade=st.session_state["selected_grade"],
+                user_email=student["email"],
+            )
             st.session_state["active_screen"] = "reading_assessment"
             st.session_state["is_recording"] = False
             st.session_state["assessment_submitted"] = False
             st.rerun()
 
-    # Recent assessments history table (merges real SQLite assessments with baseline records)
+    # Recent assessments history table (100% user-specific SQLite records)
     st.markdown("---")
-    st.markdown("#### 🏆 Gamified Reading Challenges & Student History")
-    gam_prof = engine.get_student_gamification_profile(student["student_id"], student)
+    st.markdown("#### 🏆 Achievements & Personal Reading History")
     gcol1, gcol2, gcol3 = st.columns(3)
     with gcol1:
-        st.metric("🌟 Total Reading Points", f"{gam_prof['points']} XP", f"Level {gam_prof['level']} Reader")
+        st.metric("🌟 Total Reading Points", f"{summary['points']} XP", f"Level {summary['level']}")
     with gcol2:
-        st.metric("🔥 Daily Reading Streak", f"{gam_prof['streak_days']} Days", "+1 Day Active")
+        streak_delta = "Active today" if summary["streak_days"] > 0 else "No active streak"
+        st.metric("🔥 Daily Reading Streak", f"{summary['streak_days']} Days", streak_delta)
     with gcol3:
-        st.metric("🏅 Earned Badges", f"{len(gam_prof['badges'])} Badges", ", ".join(gam_prof["badges"][:2]))
+        badges_sub = ", ".join(summary["badges"][:3]) if summary["badges"] else "Complete a reading to earn badges"
+        st.metric("🏅 Achievements Earned", f"{summary['achievements_earned']}", badges_sub)
 
-    st.markdown("#### 📜 Recent Assessment History for this Student")
-    db_history = engine.get_student_assessment_history(student["student_id"], limit=10)
-    recent_history = []
-    for row in db_history:
-        acc_val = float(row.get("accuracy_pct", 0.0))
-        st_lbl = "Advanced" if acc_val >= 90 else ("Proficient" if acc_val >= 75 else "Developing")
-        recent_history.append({
-            "Date": str(row.get("created_at", ""))[:16],
-            "Language": row.get("language", "Telugu"),
-            "Passage": row.get("passage_title", ""),
-            "Grade": row.get("grade", student["grade"]),
-            "Score": f"{round(acc_val)}/100",
-            "WPM": row.get("wpm", 0),
-            "Accuracy": f"{acc_val}%",
-            "Status": st_lbl,
-        })
-    st.dataframe(pd.DataFrame(recent_history) if recent_history else pd.DataFrame(columns=["Date", "Language", "Passage", "Grade", "Score", "WPM", "Accuracy", "Status"]), use_container_width=True, hide_index=True)
+    st.markdown(f"#### 📜 Reading History for {safe_name}")
+    db_history = summary["recent_assessments"]
+    if not db_history:
+        st.caption("No completed reading assessments recorded for your account yet.")
+    else:
+        recent_history = []
+        for row in db_history:
+            acc_val = float(row.get("accuracy_pct", 0.0))
+            st_lbl = "Advanced" if acc_val >= 90 else ("Proficient" if acc_val >= 75 else "Developing")
+            recent_history.append({
+                "Date": str(row.get("created_at", ""))[:16],
+                "Language": row.get("language", "Telugu"),
+                "Passage": row.get("passage_title", ""),
+                "Grade": row.get("grade", student["grade"]),
+                "Score": f"{round(acc_val)}/100",
+                "WPM": row.get("wpm", 0),
+                "Accuracy": f"{acc_val}%",
+                "Status": st_lbl,
+            })
+        st.dataframe(pd.DataFrame(recent_history), use_container_width=True, hide_index=True)
 
 
 # ============================================================================
@@ -819,7 +900,7 @@ def render_student_dashboard():
 # ============================================================================
 def render_reading_assessment():
     """Render Reading Assessment: Listen-and-Follow Karaoke Player, Real Audio Capture, STT & Live Word Alignment."""
-    student = data.get_student_by_id(st.session_state["selected_student_id"])
+    student = get_active_authenticated_student()
     lang = st.session_state["selected_language"]
     diff = st.session_state["selected_difficulty"]
     passage = st.session_state.get("custom_passage") or data.get_passage(lang, diff)
@@ -1006,6 +1087,7 @@ def render_reading_assessment():
                         language=lang,
                     )
                     st.session_state["live_eval_result"] = eval_res
+                    st.session_state["live_eval_timestamp"] = datetime.utcnow().strftime("%d %b %Y")
                     st.session_state["last_assessment_used_mic"] = True
                     engine.save_reading_assessment_to_db(
                         student_id=student["student_id"],
@@ -1016,6 +1098,7 @@ def render_reading_assessment():
                         passage_title=passage["title"],
                         reference_text=passage["reference_text"],
                         eval_result=eval_res,
+                        user_email=student["email"],
                     )
                     st.session_state["active_screen"] = "reading_analysis"
                     st.rerun()
@@ -1051,6 +1134,7 @@ def render_reading_assessment():
                 language=lang,
             )
             st.session_state["live_eval_result"] = eval_res
+            st.session_state["live_eval_timestamp"] = datetime.utcnow().strftime("%d %b %Y")
             st.session_state["last_assessment_used_mic"] = False
             engine.save_reading_assessment_to_db(
                 student_id=student["student_id"],
@@ -1061,6 +1145,7 @@ def render_reading_assessment():
                 passage_title=passage["title"],
                 reference_text=passage["reference_text"],
                 eval_result=eval_res,
+                user_email=student["email"],
             )
             st.session_state["is_recording"] = False
             st.session_state["assessment_submitted"] = True
@@ -1072,12 +1157,52 @@ def render_reading_assessment():
 # 6. SCREEN 3: READING ANALYSIS SCREEN
 # ============================================================================
 def render_reading_analysis():
-    """Render Reading Analysis: Color-coded word highlights, Reference vs Student speech comparison, Observations."""
-    student = data.get_student_by_id(st.session_state["selected_student_id"])
+    """Render Reading Analysis strictly from the logged-in user's live or persisted assessment."""
+    student = get_active_authenticated_student()
     lang = st.session_state["selected_language"]
     diff = st.session_state["selected_difficulty"]
     base_passage = st.session_state.get("custom_passage") or data.get_passage(lang, diff)
     live_res = st.session_state.get("live_eval_result")
+
+    if not live_res:
+        user_hist = engine.get_student_assessment_history(student["student_id"], limit=1)
+        if not user_hist:
+            st.info(
+                f"Welcome, {student['name']}! Complete your first reading assessment to view your personal word-by-word AI analysis."
+            )
+            if st.button("Go to Reading Assessment ➔", key="btn_analysis_start_assess", type="primary"):
+                st.session_state["active_screen"] = "reading_assessment"
+                st.rerun()
+            return
+        latest = user_hist[0]
+        try:
+            stored_words = json.loads(latest.get("word_alignment_json") or "[]")
+        except Exception:
+            stored_words = []
+        live_res = engine.align_and_evaluate_reading(
+            reference_text=latest.get("reference_text") or base_passage["reference_text"],
+            spoken_transcript=latest.get("spoken_transcript") or "",
+            duration_sec=max(5.0, float(latest.get("duration_sec") or 30.0)),
+            target_wpm=base_passage.get("target_wpm", 65),
+            language=latest.get("language") or lang,
+        ) if not stored_words else {
+            "accuracy_pct": float(latest.get("accuracy_pct") or 0.0),
+            "wpm": int(latest.get("wpm") or 0),
+            "fluency_score": float(latest.get("fluency_score") or 0.0),
+            "pronunciation_score": float(latest.get("pronunciation_score") or 0.0),
+            "overall_score": round(float(latest.get("accuracy_pct") or 0.0)),
+            "total_words": int(latest.get("total_words") or len(stored_words)),
+            "correct_words": int(latest.get("correct_words") or 0),
+            "mispronounced_words": len(json.loads(latest.get("mispronounced_words") or "[]")),
+            "skipped_words": len(json.loads(latest.get("skipped_words") or "[]")),
+            "word_analysis": stored_words,
+            "student_transcript": latest.get("spoken_transcript") or "",
+        }
+        base_passage = {
+            **base_passage,
+            "title": latest.get("passage_title") or base_passage["title"],
+            "reference_text": latest.get("reference_text") or base_passage["reference_text"],
+        }
 
     if live_res:
         metrics = live_res
@@ -1414,22 +1539,49 @@ def render_reading_analysis():
 # 7. SCREEN 4: ASSESSMENT RESULTS SCREEN
 # ============================================================================
 def render_assessment_results():
-    """Render Assessment Results: Overall score, Core metrics, Word breakdown, Benchmarks, Recommendations."""
-    student = data.get_student_by_id(st.session_state["selected_student_id"])
+    """Render Assessment Results strictly from the logged-in user's real assessment records."""
+    student = get_active_authenticated_student()
     lang = st.session_state["selected_language"]
     diff = st.session_state["selected_difficulty"]
     base_passage = st.session_state.get("custom_passage") or data.get_passage(lang, diff)
     live_res = st.session_state.get("live_eval_result")
-    if live_res:
-        metrics = {
-            **base_passage.get("metrics", {}),
-            **live_res,
-            "repeated_words": live_res.get("inserted_words", 0),
+    eval_date_display = st.session_state.get("live_eval_timestamp") or datetime.utcnow().strftime("%d %b %Y")
+
+    if not live_res:
+        user_hist = engine.get_student_assessment_history(student["student_id"], limit=1)
+        if not user_hist:
+            st.info(
+                f"No assessment results recorded for {student['name']} yet. Complete a reading assessment first to view your scorecard."
+            )
+            if st.button("Start Reading Assessment ➔", key="btn_results_start_assess", type="primary"):
+                st.session_state["active_screen"] = "reading_assessment"
+                st.rerun()
+            return
+        latest = user_hist[0]
+        eval_date_display = str(latest.get("created_at") or eval_date_display)[:10]
+        live_res = engine.align_and_evaluate_reading(
+            reference_text=latest.get("reference_text") or base_passage["reference_text"],
+            spoken_transcript=latest.get("spoken_transcript") or "",
+            duration_sec=max(5.0, float(latest.get("duration_sec") or 30.0)),
+            target_wpm=base_passage.get("target_wpm", 65),
+            language=latest.get("language") or lang,
+        )
+        base_passage = {
+            **base_passage,
+            "title": latest.get("passage_title") or base_passage["title"],
         }
-        passage = {**base_passage, "metrics": metrics}
-    else:
-        passage = base_passage
-        metrics = passage["metrics"]
+
+    metrics = {
+        **base_passage.get("metrics", {}),
+        **live_res,
+        "repeated_words": live_res.get("inserted_words", 0),
+    }
+    passage = {**base_passage, "metrics": metrics}
+    prof_tier = (
+        "LEVEL 4: ADVANCED READER"
+        if float(metrics.get("accuracy_pct", 0)) >= 90
+        else ("LEVEL 3: PROFICIENT READER" if float(metrics.get("accuracy_pct", 0)) >= 75 else "LEVEL 2: DEVELOPING READER")
+    )
 
     # Navigation buttons
     col_nav1, col_nav2 = st.columns([1, 1])
@@ -1454,17 +1606,17 @@ def render_assessment_results():
                         <span style="font-size: 2.2rem;">🏅</span>
                         <div>
                             <span class="gov-badge" style="background: rgba(255, 255, 255, 0.2);">AKSHARAMITRA EVALUATION REPORT</span>
-                            <h1 style="margin: 4px 0 0 0; font-size: 1.8rem; color: #ffffff;">{student['name']} ({student['name_te']})</h1>
+                            <h1 style="margin: 4px 0 0 0; font-size: 1.8rem; color: #ffffff;">{_html.escape(student['name'])}</h1>
                         </div>
                     </div>
                     <p style="margin: 8px 0 0 0; color: #e0e7ff; font-size: 0.92rem;">
-                        <b>{student['school']}</b> • Grade: <b>{student['grade']}</b> | Roll No: <b>{student['roll_no']}</b> | Date: <b>17 Nov 2026</b>
+                        <b>{_html.escape(student['email'] or student['student_id'])}</b> • Grade: <b>{_html.escape(student['grade'])}</b> | Date: <b>{eval_date_display}</b>
                     </p>
                 </div>
                 <div style="text-align: center; background: rgba(255, 255, 255, 0.15); border: 1.5px solid rgba(255, 255, 255, 0.35); border-radius: 16px; padding: 14px 28px;">
                     <div style="font-size: 0.82rem; font-weight: 700; letter-spacing: 0.8px; color: #e0f2fe;">OVERALL PROFICIENCY</div>
                     <div style="font-size: 3.2rem; font-weight: 800; line-height: 1.0; margin: 4px 0; color: #ffffff;">{metrics['overall_score']}</div>
-                    <div style="font-size: 0.82rem; color: #bbf7d0; font-weight: 700;">LEVEL 3: PROFICIENT READER</div>
+                    <div style="font-size: 0.82rem; color: #bbf7d0; font-weight: 700;">{prof_tier}</div>
                 </div>
             </div>
         </div>
@@ -1633,12 +1785,16 @@ def render_assessment_results():
         or st.session_state.get("recorded_student_audio_bytes")
     )
     _has_real_assessment = _mic_was_used
-    gam_cert = engine.get_student_gamification_profile(student["student_id"], student)
-    completion_date_str = datetime.utcnow().strftime("%d %b %Y")
-    earned_badges_list = gam_cert.get("badges", ["First Step Reader", "Bilingual Explorer"])
-    badges_pills_html = " ".join(
-        f'<span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:999px; padding:4px 12px; margin:3px; font-size:0.78rem; font-weight:700;">🏅 {b}</span>'
-        for b in earned_badges_list
+    gam_cert = student["summary"]
+    completion_date_str = eval_date_display
+    earned_badges_list = gam_cert.get("badges", [])
+    badges_pills_html = (
+        " ".join(
+            f'<span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:999px; padding:4px 12px; margin:3px; font-size:0.78rem; font-weight:700;">🏅 {_html.escape(b)}</span>'
+            for b in earned_badges_list
+        )
+        if earned_badges_list
+        else '<span style="font-size:0.82rem; color:#64748b;">Complete more activities to earn achievement badges.</span>'
     )
     proficiency_tier_str = (
         "LEVEL 4: ADVANCED BILINGUAL READER"
@@ -1664,10 +1820,10 @@ def render_assessment_results():
             </div>
             <div style="font-size: 0.9rem; color: #64748b;">This certificate is proudly presented to</div>
             <div style="font-size: 1.65rem; font-weight: 800; color: #0f172a; margin: 6px 0 4px 0; border-bottom: 2px solid #93c5fd; display: inline-block; padding: 0 24px 4px 24px;">
-                {student['name']} ({student['name_te']})
+                {_html.escape(student['name'])}
             </div>
             <div style="font-size: 0.92rem; color: #334155; margin-top: 6px;">
-                <b>Grade / Class:</b> {student['grade']} &nbsp;&bull;&nbsp; <b>School:</b> {student['school']} &nbsp;&bull;&nbsp; <b>Student ID:</b> {student['student_id']}
+                <b>Email:</b> {_html.escape(student['email'] or 'Registered Learner')} &nbsp;&bull;&nbsp; <b>Grade / Class:</b> {_html.escape(student['grade'])} &nbsp;&bull;&nbsp; <b>Account ID:</b> {_html.escape(student['student_id'])}
             </div>
             <div style="background: #ffffff; border: 1.5px solid #bae6fd; border-radius: 12px; padding: 14px 20px; margin: 16px auto; max-width: 680px;">
                 <div style="font-size: 0.84rem; font-weight: 700; color: #1e40af; text-transform: uppercase; letter-spacing: 0.05em;">
@@ -1728,9 +1884,10 @@ def render_assessment_results():
             cert_summary_txt = (
                 f"AKSHARAMITRA (SHR TRINITY) - OFFICIAL READING ACHIEVEMENT CERTIFICATE\n"
                 f"=====================================================================\n"
-                f"Student Name: {student['name']} ({student['name_te']})\n"
+                f"Student Name: {student['name']}\n"
+                f"Account Email:{student['email'] or 'Registered Learner'}\n"
                 f"Student ID:   {student['student_id']}\n"
-                f"Grade/Class:  {student['grade']} | School: {student['school']}\n"
+                f"Grade/Class:  {student['grade']}\n"
                 f"Date:         {completion_date_str}\n"
                 f"Passage:      {passage['title']} ({lang} - {diff})\n"
                 f"Achievement:  {proficiency_tier_str} (Overall Score: {metrics['overall_score']}/100)\n"
@@ -1762,23 +1919,24 @@ def render_assessment_results():
 # 8. SCREEN 5: TEACHER DASHBOARD
 # ============================================================================
 def render_teacher_dashboard():
-    """Render Teacher Dashboard: KPIs, Language comparison, Grade analytics, Error patterns, Student tracking."""
-    kpi = data.TEACHER_SUMMARY_KPIS
+    """Render Teacher Dashboard using actual database records (zero hardcoded student/school data)."""
+    active_user = get_active_authenticated_student()
+    real_stats = engine.get_real_teacher_analytics()
+    safe_t_name = _html.escape(active_user["name"])
+    safe_t_email = _html.escape(active_user["email"] or active_user["student_id"])
 
-    # Header with District & School Selector
     st.markdown(
-        """
+        f"""
         <div style="background: linear-gradient(90deg, #0f172a 0%, #1e3a8a 60%, #0d9488 100%); color: white; border-radius: 14px; padding: 20px 26px; margin-bottom: 24px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
                 <div>
-                    <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">👩‍🏫 Teacher & School Administrator Dashboard</h2>
+                    <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">👩‍🏫 Teacher & Educator Dashboard</h2>
                     <p style="margin: 4px 0 0 0; color: #e2e8f0; font-size: 0.92rem;">
-                        <b>MPPS Model Primary School, Amaravati</b> • Mandal: Thullur • District: Guntur
+                        Signed in as <b>{safe_t_name}</b> ({safe_t_email})
                     </p>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <span class="gov-badge">ACADEMIC YEAR 2026–27</span>
-                    <span class="gov-badge" style="background: rgba(16, 185, 129, 0.4);">LIVE DISTRICT SYNC</span>
+                    <span class="gov-badge">LIVE DATABASE ANALYTICS</span>
                 </div>
             </div>
         </div>
@@ -1786,17 +1944,16 @@ def render_teacher_dashboard():
         unsafe_allow_html=True,
     )
 
-    # Top KPI Row
-    st.markdown("### 📌 Executive School Summary")
+    st.markdown("### 📌 Classroom Reading Overview")
     k1, k2, k3, k4 = st.columns(4)
 
     with k1:
         st.markdown(
             f"""
             <div class="metric-card">
-                <div class="metric-lbl">Total Students Assessed</div>
-                <div class="metric-val">{kpi['total_students_assessed']}</div>
-                <div class="metric-sub">Across Classes 1 to 10</div>
+                <div class="metric-lbl">Students Assessed</div>
+                <div class="metric-val">{real_stats['total_students_assessed']}</div>
+                <div class="metric-sub">Active accounts with readings</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1805,9 +1962,9 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="metric-card green-top">
-                <div class="metric-lbl">Avg Reading Proficiency</div>
-                <div class="metric-val">{kpi['avg_reading_proficiency']}%</div>
-                <div class="metric-sub">🎯 State Target: 80% (+4.6%)</div>
+                <div class="metric-lbl">Avg Reading Accuracy</div>
+                <div class="metric-val">{real_stats['avg_reading_proficiency']}%</div>
+                <div class="metric-sub">Across recorded assessments</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1816,9 +1973,9 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="metric-card purple-top">
-                <div class="metric-lbl">Benchmark Attainment</div>
-                <div class="metric-val">{kpi['students_at_benchmark_pct']}%</div>
-                <div class="metric-sub">283 / 348 Students Proficient</div>
+                <div class="metric-lbl">Proficient Learners</div>
+                <div class="metric-val">{real_stats['benchmark_attainment_pct']}%</div>
+                <div class="metric-sub">{real_stats['proficient_students']} / {real_stats['total_students_assessed']} Students (&ge;75%)</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1827,9 +1984,9 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="metric-card amber-top">
-                <div class="metric-lbl">Assessments This Month</div>
-                <div class="metric-val">{kpi['assessments_this_month']}</div>
-                <div class="metric-sub">📅 ~41 assessments / day</div>
+                <div class="metric-lbl">Total Assessments</div>
+                <div class="metric-val">{real_stats['total_assessments']}</div>
+                <div class="metric-sub">Persisted database sessions</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1845,24 +2002,21 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="ecr-card" style="border-top: 4px solid #1e3a8a;">
-                <div class="ecr-card-header">🅰️ Telugu Medium Performance</div>
+                <div class="ecr-card-header">🅰️ Telugu Reading Performance</div>
                 <div style="display: flex; justify-content: space-around; margin: 16px 0; text-align: center;">
                     <div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #1e3a8a;">{kpi['telugu_avg_score']}%</div>
+                        <div style="font-size: 1.8rem; font-weight: 800; color: #1e3a8a;">{real_stats['telugu_avg_accuracy']}%</div>
                         <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">AVG ACCURACY</div>
                     </div>
                     <div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #0d9488;">{kpi['avg_wpm_telugu']}</div>
+                        <div style="font-size: 1.8rem; font-weight: 800; color: #0d9488;">{real_stats['telugu_avg_wpm']}</div>
                         <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">AVG WPM</div>
                     </div>
                     <div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #10b981;">88.2%</div>
-                        <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">FLUENCY INDEX</div>
+                        <div style="font-size: 1.8rem; font-weight: 800; color: #10b981;">{real_stats['telugu_avg_fluency']}</div>
+                        <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">AVG FLUENCY</div>
                     </div>
                 </div>
-                <p style="font-size: 0.85rem; color: #475569; margin: 0;">
-                    <b>Pedagogical note:</b> Telugu pronunciation accuracy is strong on guninthalu. Main remediation area is samyuktakshara vattulu.
-                </p>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1872,191 +2026,66 @@ def render_teacher_dashboard():
         st.markdown(
             f"""
             <div class="ecr-card" style="border-top: 4px solid #0d9488;">
-                <div class="ecr-card-header">🔤 English Second Language Performance</div>
+                <div class="ecr-card-header">🔤 English Reading Performance</div>
                 <div style="display: flex; justify-content: space-around; margin: 16px 0; text-align: center;">
                     <div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #1e3a8a;">{kpi['english_avg_score']}%</div>
+                        <div style="font-size: 1.8rem; font-weight: 800; color: #1e3a8a;">{real_stats['english_avg_accuracy']}%</div>
                         <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">AVG ACCURACY</div>
                     </div>
                     <div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #0d9488;">{kpi['avg_wpm_english']}</div>
+                        <div style="font-size: 1.8rem; font-weight: 800; color: #0d9488;">{real_stats['english_avg_wpm']}</div>
                         <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">AVG WPM</div>
                     </div>
                     <div>
-                        <div style="font-size: 1.8rem; font-weight: 800; color: #10b981;">85.4%</div>
-                        <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">FLUENCY INDEX</div>
+                        <div style="font-size: 1.8rem; font-weight: 800; color: #10b981;">{real_stats['english_avg_fluency']}</div>
+                        <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">AVG FLUENCY</div>
                     </div>
-                </div>
-                <p style="font-size: 0.85rem; color: #475569; margin: 0;">
-                    <b>Pedagogical note:</b> High reading speed observed. Focus areas: multi-syllabic stress placement and ending phonemes.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    # Grade-Wise Analytics (Classes 1 to 10)
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("### 📊 Grade-Wise Performance Analytics (Classes 1–10)")
-
-    grade_df = pd.DataFrame(data.GRADE_WISE_PERFORMANCE)
-    # Sort numerically by grade number so chart shows Class 1 → 2 → … → 10 (not alphabetical)
-    grade_df["_grade_num"] = grade_df["grade"].str.extract(r"(\d+)").astype(int)
-    grade_df = grade_df.sort_values("_grade_num").drop(columns=["_grade_num"]).reset_index(drop=True)
-
-    tab_chart, tab_table = st.tabs(["📈 Grade Performance Graph", "📋 Comprehensive Grade Data Table"])
-    with tab_chart:
-        # Split % scores and WPM into separate charts to avoid mixing units
-        score_data = grade_df.set_index("grade")[["telugu_score", "english_score"]]
-        score_data.columns = ["Telugu Score (%)", "English Score (%)"]
-        st.markdown("##### Score Comparison (%)")
-        st.line_chart(score_data, height=220)
-
-        wpm_data = grade_df.set_index("grade")[["avg_wpm"]]
-        wpm_data.columns = ["Average WPM"]
-        st.markdown("##### Reading Speed (WPM)")
-        st.line_chart(wpm_data, height=180)
-
-    with tab_table:
-        st.dataframe(
-            grade_df.rename(columns={
-                "grade": "Grade",
-                "students": "Students Assessed",
-                "telugu_score": "Telugu Score (%)",
-                "english_score": "English Score (%)",
-                "avg_wpm": "Average WPM",
-                "fluency": "Fluency Score",
-                "accuracy": "Accuracy (%)",
-            }),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-    # Common Reading Difficulties Breakdown
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("### ⚠️ Common Reading Difficulties & Recommended Interventions")
-
-    for diff_item in data.COMMON_READING_DIFFICULTIES:
-        sev_color = "#b91c1c" if "High" in diff_item["severity"] else "#d97706"
-        st.markdown(
-            f"""
-            <div class="ecr-card" style="border-left: 4px solid {sev_color}; padding: 14px 20px; margin-bottom: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
-                    <div style="font-weight: 700; color: #0f172a; font-size: 1.02rem;">
-                        {diff_item['category']}
-                    </div>
-                    <div>
-                        <span class="status-pill status-proficient" style="margin-right: 6px;">Language: {diff_item['language']}</span>
-                        <span class="status-pill status-needs-support">Affected: {diff_item['affected_students_pct']}% Students</span>
-                    </div>
-                </div>
-                <div style="font-size: 0.85rem; color: #475569; margin: 6px 0;">
-                    <b>Sample Observed Errors:</b> <code>{diff_item['examples']}</code>
-                </div>
-                <div style="font-size: 0.85rem; color: #166534; background: #f0fdf4; padding: 6px 12px; border-radius: 6px;">
-                    🎯 <b>Targeted Intervention:</b> {diff_item['intervention']}
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    # Student-Wise Assessment Records (Filterable Table)
     st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("### 📋 Student-Wise Assessment Records & Registry")
+    st.markdown("### 📋 Recorded Reading Assessments")
 
-    # Filters
-    f_col1, f_col2, f_col3 = st.columns(3)
-    with f_col1:
-        filter_grade = st.selectbox(
-            "Filter by Grade:",
-            ["All", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8"],
-            index=0,
-            key="filter_grade_widget",
-        )
-    with f_col2:
-        filter_lang = st.selectbox(
-            "Filter by Language:",
-            ["All", "Telugu", "English"],
-            index=0,
-            key="filter_lang_widget",
-        )
-    with f_col3:
-        filter_status = st.selectbox(
-            "Filter by Proficiency:",
-            ["All", "Advanced", "Proficient", "Needs Support"],
-            index=0,
-            key="filter_status_widget",
-        )
+    db_rows = real_stats["rows"]
+    if not db_rows:
+        st.info("No student reading assessments have been recorded in the database yet.")
+        student_options = {active_user["student_id"]: f"{active_user['name']} ({active_user['grade']})"}
+    else:
+        f_col1, f_col2 = st.columns(2)
+        with f_col1:
+            filter_grade = st.selectbox("Filter by Grade:", ["All"] + [f"Class {i}" for i in range(1, 11)], index=0, key="filter_grade_widget")
+        with f_col2:
+            filter_lang = st.selectbox("Filter by Language:", ["All", "Telugu", "English"], index=0, key="filter_lang_widget")
 
-    # Filter records
-    records = data.TEACHER_STUDENT_RECORDS
-    if filter_grade != "All":
-        records = [r for r in records if r["grade"] == filter_grade]
-    if filter_lang != "All":
-        records = [r for r in records if r["language"] == filter_lang]
-    if filter_status != "All":
-        records = [r for r in records if r["status"] == filter_status]
+        filtered = db_rows
+        if filter_grade != "All":
+            filtered = [r for r in filtered if r.get("grade") == filter_grade]
+        if filter_lang != "All":
+            filtered = [r for r in filtered if r.get("language") == filter_lang]
 
-    display_rows = []
-    for r in records:
-        display_rows.append({
-            "Student ID": r["student_id"],
-            "Student Name": r["name"],
-            "Grade": r["grade"],
-            "Language": r["language"],
-            "Difficulty": r["difficulty"],
-            "Overall Score": f"{r['overall_score']}/100",
-            "Accuracy": f"{r['accuracy_pct']}%",
-            "Speed (WPM)": r["wpm"],
-            "Status": r["status"],
-            "Assessment Date": r["date"],
-        })
+        display_rows = [
+            {
+                "Student ID": r.get("student_id"),
+                "Student Name": r.get("student_name") or "Learner",
+                "Grade": r.get("grade", ""),
+                "Language": r.get("language", ""),
+                "Passage": r.get("passage_title", ""),
+                "Accuracy": f"{round(float(r.get('accuracy_pct') or 0.0), 1)}%",
+                "Speed (WPM)": int(r.get("wpm") or 0),
+                "Fluency": round(float(r.get("fluency_score") or 0.0), 1),
+                "Date": str(r.get("created_at") or "")[:16],
+            }
+            for r in filtered
+        ]
+        st.dataframe(pd.DataFrame(display_rows), use_container_width=True, hide_index=True)
 
-    st.dataframe(pd.DataFrame(display_rows), use_container_width=True, hide_index=True)
-
-    # Individual Student Progress Tracker
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("### 📈 Individual Student Progress Tracking (విద్యార్థి పురోగతి ట్రాకింగ్)")
-
-    student_options = {r["student_id"]: f"{r['name']} ({r['grade']})" for r in data.TEACHER_STUDENT_RECORDS}
-    selected_tid = st.selectbox(
-        "Select Student for Longitudinal Progress View:",
-        options=list(student_options.keys()),
-        format_func=lambda x: student_options[x],
-        index=0,
-        key="teacher_student_selector",
-    )
-
-    chosen_record = next((r for r in data.TEACHER_STUDENT_RECORDS if r["student_id"] == selected_tid), data.TEACHER_STUDENT_RECORDS[0])
-
-    tcol1, tcol2 = st.columns([1, 1], gap="large")
-    with tcol1:
-        st.markdown(
-            f"""
-            <div class="ecr-card">
-                <div class="ecr-card-header">👤 {chosen_record['name']}</div>
-                <div style="font-size: 0.9rem; color: #334155; line-height: 1.8;">
-                    <b>Student ID:</b> {chosen_record['student_id']}<br>
-                    <b>Current Grade:</b> {chosen_record['grade']}<br>
-                    <b>Assessed Passage:</b> {chosen_record['passage']}<br>
-                    <b>Proficiency Level:</b> <span class="status-pill status-proficient">{chosen_record['status']}</span><br>
-                    <b>Latest Reading Speed:</b> {chosen_record['wpm']} WPM<br>
-                    <b>Latest Accuracy:</b> {chosen_record['accuracy_pct']}%
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with tcol2:
-        st.markdown("##### 📈 6-Session Reading Proficiency Trend")
-        scores = chosen_record.get("longitudinal_scores", [70, 74, 78, 81, 85, 89])
-        trend_df = pd.DataFrame({
-            "Session": [f"S{i+1}" for i in range(len(scores))],
-            "Proficiency Score": scores,
-        }).set_index("Session")
-        st.line_chart(trend_df, height=180)
+        student_options = {
+            r["student_id"]: f"{r.get('student_name') or 'Learner'} ({r['student_id']})"
+            for r in db_rows if r.get("student_id")
+        }
 
     # Teacher Exercise Assignment Creator (Persisted in SQLite — Role-Gated to Teacher Mode)
     st.markdown("<br>", unsafe_allow_html=True)
@@ -2065,7 +2094,7 @@ def render_teacher_dashboard():
     if active_role != "Teacher":
         st.warning(
             f"🔒 **Teacher-Only Operation:** You are currently viewing in **{active_role} Mode**. "
-            "Students and Parents cannot publish classroom homework assignments. Switch to **👩‍🏫 Teacher Mode** in the left sidebar (or click below) to create and publish assignments."
+            "Switch to **👩‍🏫 Teacher Mode** in the left sidebar (or click below) to publish classroom assignments."
         )
         if st.button("👩‍🏫 Switch to Teacher Mode to Publish Assignments", key="btn_enable_teacher_mode_assign"):
             st.session_state["active_user_role"] = "Teacher"
@@ -2074,7 +2103,7 @@ def render_teacher_dashboard():
         with st.expander("➕ Create New Classroom or Individual Reading Assignment", expanded=True):
             ac1, ac2, ac3 = st.columns(3)
             with ac1:
-                assign_grade = st.selectbox("Target Class:", ["All", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10"], key="t_assign_grade")
+                assign_grade = st.selectbox("Target Class:", ["All"] + [f"Class {i}" for i in range(1, 11)], key="t_assign_grade")
                 assign_student = st.selectbox("Target Student:", ["All"] + list(student_options.keys()), format_func=lambda x: "All Students in Class" if x == "All" else student_options[x], key="t_assign_stu")
             with ac2:
                 assign_lang = st.selectbox("Language:", ["Telugu", "English"], key="t_assign_lang")
@@ -2085,9 +2114,8 @@ def render_teacher_dashboard():
                 assign_notes = st.text_input("Teacher Focus Note:", value="Practice Ottulu and read aloud twice.", key="t_assign_notes")
 
             if st.button("📤 Publish Reading Assignment", key="btn_publish_assignment", type="primary"):
-                teacher_user = (st.session_state.get("authenticated_user") or {}).get("username") or "Lead_Teacher"
                 engine.create_teacher_assignment(
-                    teacher_username=teacher_user,
+                    teacher_username=active_user["email"] or active_user["name"],
                     target_grade=assign_grade,
                     target_student_id=assign_student,
                     language=assign_lang,
@@ -2309,7 +2337,7 @@ def render_akshara_phonics_lab():
 # ============================================================================
 def render_bilingual_library():
     """Render Modules 6, 8, 15: Bilingual Reading Library (Classes 1-10), AI Comprehension Quiz & AI Reading Companion."""
-    student = data.get_student_by_id(st.session_state["selected_student_id"])
+    student = get_active_authenticated_student()
 
     st.markdown(
         """
@@ -2424,6 +2452,9 @@ def render_bilingual_library():
                 language=chosen_p["language"],
                 total_questions=len(questions),
                 correct_answers=correct_c,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
             )
             st.metric("🎯 Comprehension Score", f"{pct}%", f"{correct_c} / {len(questions)} Correct")
 
@@ -2463,18 +2494,19 @@ def render_bilingual_library():
 # 8D. SCREEN 8: PARENT PROGRESS DASHBOARD & OFFLINE READING MODE
 # ============================================================================
 def render_parent_dashboard():
-    """Render Modules 12 & 13: Parent Progress Dashboard & Offline Reading Pack Download/Sync."""
-    student = data.get_student_by_id(st.session_state["selected_student_id"])
-    gam = engine.get_student_gamification_profile(student["student_id"], student)
-    history = engine.get_student_assessment_history(student["student_id"], limit=10)
+    """Render Modules 12 & 13: Parent Progress Dashboard & Offline Reading Pack strictly from user's real DB data."""
+    student = get_active_authenticated_student()
+    gam = student["summary"]
     assignments = engine.get_teacher_assignments(grade=student["grade"], student_id=student["student_id"])
+    safe_name = _html.escape(student["name"])
+    safe_email = _html.escape(student["email"] or student["student_id"])
 
     st.markdown(
         f"""
         <div style="background: linear-gradient(90deg, #1e3a8a 0%, #0d9488 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
             <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">👪 Parent Progress Portal & Offline Reading Mode (తల్లిదండ్రుల వేదిక)</h2>
             <p style="margin: 4px 0 0 0; color: #e0f2fe; font-size: 0.9rem;">
-                Child: <b>{student['name']} ({student['name_te']})</b> • {student['grade']} • {student['school']}
+                Learner: <b>{safe_name}</b> ({safe_email}) &bull; {_html.escape(student['grade'])}
             </p>
         </div>
         """,
@@ -2483,9 +2515,9 @@ def render_parent_dashboard():
 
     p1, p2, p3, p4 = st.columns(4)
     with p1:
-        st.metric("📖 Completed Lessons", f"{gam['completed_assessments']} Lessons")
+        st.metric("📖 Completed Assessments", f"{gam['completed_assessments']}")
     with p2:
-        st.metric("🎯 Average Accuracy", f"{student['avg_accuracy']}%", "+2.4% This Week")
+        st.metric("🎯 Average Accuracy", f"{gam['avg_accuracy']}%")
     with p3:
         st.metric("🔥 Daily Reading Streak", f"{gam['streak_days']} Days")
     with p4:
@@ -2496,18 +2528,22 @@ def render_parent_dashboard():
 
     with c_left:
         st.markdown("#### 🏡 Recommended Home Practice for Parents (ఇంటి వద్ద అభ్యాస సూచనలు)")
-        weak_list = gam.get("weak_words") or ["సీతాకోకచిలుకలు", "గ్రంథాలయం", "ప్రోత్సహిస్తారు"]
+        weak_list = gam.get("weak_words") or []
+        focus_html = (
+            f"<b>Words to Practice Together at Home:</b> <code>{_html.escape(', '.join(weak_list))}</code>"
+            if weak_list
+            else "<i>Complete a reading assessment to identify specific words to practice at home.</i>"
+        )
         st.markdown(
             f"""
             <div class="ecr-card" style="border-left: 4px solid #f59e0b;">
-                <div class="ecr-card-header">🎯 Focus Areas Identified This Week</div>
+                <div class="ecr-card-header">🎯 Focus Areas Identified</div>
                 <p style="font-size: 0.92rem; color: #334155;">
-                    <b>Words to Practice Together at Home:</b> <code>{', '.join(weak_list)}</code>
+                    {focus_html}
                 </p>
                 <ul style="font-size: 0.9rem; color: #475569; line-height: 1.8;">
-                    <li><b>10-Minute Evening Read-Aloud:</b> Sit with {student['name']} and use the <i>Listen-and-Follow Slow Pace</i> player for 10 minutes after dinner.</li>
-                    <li><b>Finger-Pointing Technique:</b> Ask your child to point at each Telugu Gunintham / Ottu word while reading aloud so no connectors are skipped.</li>
-                    <li><b>Praise Effort & Streak:</b> Celebrate their <b>{gam['streak_days']}-day streak</b> to build reading confidence!</li>
+                    <li><b>10-Minute Evening Read-Aloud:</b> Practice together with {safe_name} using the <i>Listen-and-Follow Slow Pace</i> player.</li>
+                    <li><b>Finger-Pointing Technique:</b> Point at each Telugu Gunintham / Ottu word while reading aloud.</li>
                 </ul>
             </div>
             """,

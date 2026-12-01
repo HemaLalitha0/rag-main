@@ -1126,6 +1126,53 @@ def ask_reading_companion(
 # 6. DATABASE PERSISTENCE HELPERS (ASSESSMENTS, GAMIFICATION, TEACHER/PARENT)
 # ============================================================================
 
+def record_reading_session_started(
+    student_id: str,
+    student_name: str,
+    grade: str,
+    user_email: str = "",
+) -> int:
+    """Record that a user started a reading session in SQLite; returns updated session count."""
+    init_auth_tables()
+    if not student_id:
+        return 0
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT sessions_started FROM akshara_student_progress WHERE student_id = ?",
+        (student_id,),
+    )
+    row = cur.fetchone()
+    if row:
+        new_sessions = int(row["sessions_started"] or 0) + 1
+        cur.execute(
+            """
+            UPDATE akshara_student_progress
+            SET sessions_started = ?, student_name = COALESCE(NULLIF(?, ''), student_name),
+                user_email = COALESCE(NULLIF(?, ''), user_email),
+                grade = COALESCE(NULLIF(?, ''), grade),
+                updated_at = datetime('now')
+            WHERE student_id = ?
+            """,
+            (new_sessions, student_name, user_email, grade, student_id),
+        )
+    else:
+        new_sessions = 1
+        cur.execute(
+            """
+            INSERT INTO akshara_student_progress (
+                student_id, user_email, student_name, grade, points, streak_days,
+                sessions_started, completed_assessments, reading_progress_pct,
+                badges_json, weak_areas_json
+            ) VALUES (?, ?, ?, ?, 0, 0, 1, 0, 0.0, '[]', '[]')
+            """,
+            (student_id, user_email, student_name, grade),
+        )
+    conn.commit()
+    conn.close()
+    return new_sessions
+
+
 def save_reading_assessment_to_db(
     student_id: str,
     student_name: str,
@@ -1135,8 +1182,9 @@ def save_reading_assessment_to_db(
     passage_title: str,
     reference_text: str,
     eval_result: Dict[str, Any],
+    user_email: str = "",
 ) -> int:
-    """Persist a completed student reading assessment and update gamified streak/points in SQLite."""
+    """Persist a completed student reading assessment and update real user-scoped statistics in SQLite."""
     init_auth_tables()
     conn = get_db_connection()
     cur = conn.cursor()
@@ -1177,60 +1225,125 @@ def save_reading_assessment_to_db(
     )
     row_id = cur.lastrowid
 
-    # Update gamified progress
+    # Recompute exact user metrics directly from persisted assessment rows
+    cur.execute(
+        "SELECT COUNT(*) AS cnt, DISTINCT_LANGS FROM ("
+        "SELECT id, NULL AS DISTINCT_LANGS FROM akshara_reading_assessments WHERE student_id = ?"
+        ")" if False else "SELECT COUNT(*) AS cnt FROM akshara_reading_assessments WHERE student_id = ?",
+        (student_id,),
+    )
+    actual_completed = int(cur.fetchone()["cnt"] or 0)
+    cur.execute(
+        "SELECT DISTINCT language FROM akshara_reading_assessments WHERE student_id = ?",
+        (student_id,),
+    )
+    langs_completed = {str(r["language"] or "").strip() for r in cur.fetchall() if r["language"]}
+    cur.execute(
+        "SELECT COUNT(*) AS cnt FROM akshara_comprehension_attempts WHERE student_id = ?",
+        (student_id,),
+    )
+    actual_quizzes = int(cur.fetchone()["cnt"] or 0)
+
     earned_pts = max(10, int(round(float(eval_result.get("overall_score", 50.0)) * 0.5)))
-    cur.execute("SELECT points, streak_days, completed_assessments, badges_json FROM akshara_student_progress WHERE student_id = ?", (student_id,))
+    cur.execute(
+        "SELECT points, streak_days, sessions_started, badges_json, updated_at FROM akshara_student_progress WHERE student_id = ?",
+        (student_id,),
+    )
     prog = cur.fetchone()
-    if prog:
-        new_pts = int(prog["points"] or 100) + earned_pts
-        new_comp = int(prog["completed_assessments"] or 0) + 1
-        new_streak = int(prog["streak_days"] or 1) + 1
+    prev_pts = int(prog["points"] or 0) if prog else 0
+    prev_sessions = int(prog["sessions_started"] or 0) if prog else 0
+    prev_streak = int(prog["streak_days"] or 0) if prog else 0
+    prev_updated = str(prog["updated_at"] or "")[:10] if prog else ""
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+
+    if prev_streak <= 0:
+        new_streak = 1
+    elif prev_updated == today_str:
+        new_streak = prev_streak
+    else:
         try:
-            badges = json.loads(prog["badges_json"] or "[]")
+            days_gap = (datetime.strptime(today_str, "%Y-%m-%d").date() - datetime.strptime(prev_updated, "%Y-%m-%d").date()).days
+            new_streak = (prev_streak + 1) if days_gap == 1 else 1
         except Exception:
-            badges = ["First Step Reader"]
-        if eval_result.get("accuracy_pct", 0) >= 90 and "90% Accuracy Star" not in badges:
-            badges.append("90% Accuracy Star")
-        if language == "Telugu" and "Telugu Akshara Champion" not in badges:
-            badges.append("Telugu Akshara Champion")
-        if language == "English" and "English Phonics Pro" not in badges:
-            badges.append("English Phonics Pro")
+            new_streak = max(1, prev_streak)
+
+    try:
+        badges = json.loads((prog["badges_json"] if prog else None) or "[]")
+        if not isinstance(badges, list):
+            badges = []
+    except Exception:
+        badges = []
+
+    if actual_completed >= 1 and "First Step Reader" not in badges:
+        badges.append("First Step Reader")
+    if float(eval_result.get("accuracy_pct", 0.0)) >= 90.0 and "90% Accuracy Star" not in badges:
+        badges.append("90% Accuracy Star")
+    if "Telugu" in langs_completed and "Telugu Reader" not in badges:
+        badges.append("Telugu Reader")
+    if "English" in langs_completed and "English Reader" not in badges:
+        badges.append("English Reader")
+    if {"Telugu", "English"}.issubset(langs_completed) and "Bilingual Explorer" not in badges:
+        badges.append("Bilingual Explorer")
+    if actual_completed >= 5 and "5+ Assessments Milestone" not in badges:
+        badges.append("5+ Assessments Milestone")
+
+    new_pts = prev_pts + earned_pts
+    new_sessions = max(prev_sessions, actual_completed)
+    progress_pct = min(100.0, round(actual_completed * 20.0 + actual_quizzes * 10.0, 1))
+    weak_sample = list(dict.fromkeys(mis_words + skip_words))[:8]
+
+    if prog:
         cur.execute(
             """
             UPDATE akshara_student_progress
-            SET points = ?, streak_days = ?, completed_assessments = ?, badges_json = ?,
-                weak_areas_json = ?, updated_at = datetime('now')
+            SET user_email = COALESCE(NULLIF(?, ''), user_email),
+                student_name = ?,
+                grade = ?,
+                points = ?,
+                streak_days = ?,
+                sessions_started = ?,
+                completed_assessments = ?,
+                reading_progress_pct = ?,
+                badges_json = ?,
+                weak_areas_json = ?,
+                updated_at = datetime('now')
             WHERE student_id = ?
             """,
             (
+                user_email,
+                student_name,
+                grade,
                 new_pts,
                 new_streak,
-                new_comp,
+                new_sessions,
+                actual_completed,
+                progress_pct,
                 json.dumps(badges, ensure_ascii=False),
-                json.dumps((mis_words + skip_words)[:8], ensure_ascii=False),
+                json.dumps(weak_sample, ensure_ascii=False),
                 student_id,
             ),
         )
     else:
-        badges = ["First Step Reader", "Bilingual Explorer"]
-        if eval_result.get("accuracy_pct", 0) >= 90:
-            badges.append("90% Accuracy Star")
         cur.execute(
             """
             INSERT INTO akshara_student_progress (
-                student_id, student_name, grade, points, streak_days,
-                completed_assessments, badges_json, weak_areas_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                student_id, user_email, student_name, grade, points, streak_days,
+                sessions_started, completed_assessments, reading_progress_pct,
+                badges_json, weak_areas_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 student_id,
+                user_email,
                 student_name,
                 grade,
-                150 + earned_pts,
-                8,
-                1,
+                new_pts,
+                new_streak,
+                new_sessions,
+                actual_completed,
+                progress_pct,
                 json.dumps(badges, ensure_ascii=False),
-                json.dumps((mis_words + skip_words)[:8], ensure_ascii=False),
+                json.dumps(weak_sample, ensure_ascii=False),
             ),
         )
 
@@ -1240,8 +1353,10 @@ def save_reading_assessment_to_db(
 
 
 def get_student_assessment_history(student_id: str, limit: int = 15) -> List[Dict[str, Any]]:
-    """Retrieve chronological reading assessment history for a student from SQLite."""
+    """Retrieve chronological reading assessment history strictly for this user ID."""
     init_auth_tables()
+    if not student_id:
+        return []
     conn = get_db_connection()
     cur = conn.cursor()
     cur.execute(
@@ -1257,61 +1372,171 @@ def get_student_assessment_history(student_id: str, limit: int = 15) -> List[Dic
     return rows
 
 
-def get_student_gamification_profile(student_id: str, default_student: Dict[str, Any]) -> Dict[str, Any]:
-    """Fetch dynamic points, streaks, level, and earned badges from SQLite (single source of truth)."""
+def get_student_dashboard_summary(student_id: str) -> Dict[str, Any]:
+    """
+    Single source of truth for a logged-in user's personalized dashboard statistics.
+    Returns zeroed metrics for new users without any pre-populated or cross-user demo data.
+    """
+    init_auth_tables()
+    if not student_id:
+        return {
+            "sessions_started": 0,
+            "completed_assessments": 0,
+            "completed_records": 0,
+            "comprehension_attempts": 0,
+            "achievements_earned": 0,
+            "reading_progress_pct": 0.0,
+            "avg_accuracy": 0.0,
+            "avg_wpm": 0,
+            "avg_fluency": 0.0,
+            "points": 0,
+            "streak_days": 0,
+            "level": 1,
+            "badges": [],
+            "weak_words": [],
+            "recent_assessments": [],
+        }
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        SELECT COUNT(*) AS cnt,
+               COALESCE(AVG(accuracy_pct), 0.0) AS avg_acc,
+               COALESCE(AVG(wpm), 0.0) AS avg_wpm,
+               COALESCE(AVG(fluency_score), 0.0) AS avg_fluency
+        FROM akshara_reading_assessments
+        WHERE student_id = ?
+        """,
+        (student_id,),
+    )
+    agg = cur.fetchone()
+    completed_assessments = int((agg["cnt"] if agg else 0) or 0)
+    avg_accuracy = round(float((agg["avg_acc"] if agg else 0.0) or 0.0), 1) if completed_assessments > 0 else 0.0
+    avg_wpm = int(round(float((agg["avg_wpm"] if agg else 0.0) or 0.0))) if completed_assessments > 0 else 0
+    avg_fluency = round(float((agg["avg_fluency"] if agg else 0.0) or 0.0), 1) if completed_assessments > 0 else 0.0
+
+    cur.execute(
+        "SELECT COUNT(*) AS cnt FROM akshara_comprehension_attempts WHERE student_id = ?",
+        (student_id,),
+    )
+    comp_row = cur.fetchone()
+    comprehension_attempts = int((comp_row["cnt"] if comp_row else 0) or 0)
+
+    cur.execute(
+        "SELECT * FROM akshara_reading_assessments WHERE student_id = ? ORDER BY id DESC LIMIT 15",
+        (student_id,),
+    )
+    recent_assessments = [dict(r) for r in cur.fetchall()]
+
+    cur.execute("SELECT * FROM akshara_student_progress WHERE student_id = ?", (student_id,))
+    prog = cur.fetchone()
+    conn.close()
+
+    if prog:
+        pts = int(prog["points"] or 0)
+        streak_days = int(prog["streak_days"] or 0)
+        sessions_started = max(int(prog["sessions_started"] or 0), completed_assessments)
+        try:
+            badges = json.loads(prog["badges_json"] or "[]")
+            if not isinstance(badges, list):
+                badges = []
+        except Exception:
+            badges = []
+        try:
+            weak_words = json.loads(prog["weak_areas_json"] or "[]")
+            if not isinstance(weak_words, list):
+                weak_words = []
+        except Exception:
+            weak_words = []
+        stored_progress = float(prog["reading_progress_pct"] or 0.0)
+    else:
+        pts = 0
+        streak_days = 0
+        sessions_started = completed_assessments
+        badges = []
+        weak_words = []
+        stored_progress = 0.0
+
+    # Derive progress strictly from real completed records when non-zero
+    completed_records = completed_assessments + comprehension_attempts
+    derived_progress = min(100.0, round(completed_assessments * 20.0 + comprehension_attempts * 10.0, 1))
+    reading_progress_pct = max(stored_progress, derived_progress) if completed_records > 0 else 0.0
+
+    return {
+        "sessions_started": sessions_started,
+        "completed_assessments": completed_assessments,
+        "completed_records": completed_records,
+        "comprehension_attempts": comprehension_attempts,
+        "achievements_earned": len(badges),
+        "reading_progress_pct": reading_progress_pct,
+        "avg_accuracy": avg_accuracy,
+        "avg_wpm": avg_wpm,
+        "avg_fluency": avg_fluency,
+        "points": pts,
+        "streak_days": streak_days,
+        "level": max(1, (pts // 100) + 1) if pts > 0 else 1,
+        "badges": badges,
+        "weak_words": weak_words,
+        "recent_assessments": recent_assessments,
+    }
+
+
+def get_student_gamification_profile(student_id: str, default_student: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Fetch user-scoped points, streaks, level, and earned badges from SQLite (zero fake defaults)."""
+    summary = get_student_dashboard_summary(student_id)
+    return {
+        "points": summary["points"],
+        "streak_days": summary["streak_days"],
+        "sessions_started": summary["sessions_started"],
+        "completed_assessments": summary["completed_assessments"],
+        "completed_records": summary["completed_records"],
+        "reading_progress_pct": summary["reading_progress_pct"],
+        "level": summary["level"],
+        "badges": summary["badges"],
+        "weak_words": summary["weak_words"],
+    }
+
+
+def get_real_teacher_analytics() -> Dict[str, Any]:
+    """Return actual persisted cross-student summaries from SQLite without hardcoded demo records."""
     init_auth_tables()
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute("SELECT * FROM akshara_student_progress WHERE student_id = ?", (student_id,))
-    row = cur.fetchone()
+    cur.execute(
+        """
+        SELECT a.*, p.user_email
+        FROM akshara_reading_assessments a
+        LEFT JOIN akshara_student_progress p ON a.student_id = p.student_id
+        ORDER BY a.id DESC LIMIT 200
+        """
+    )
+    rows = [dict(r) for r in cur.fetchall()]
     conn.close()
 
-    default_completed = int(default_student.get("completed_assessments", 5))
-    default_streak = int(default_student.get("streak_days", 7))
-    base_pts = 180 + default_completed * 25
-    default_badges = [
-        "First Step Reader",
-        "Bilingual Explorer",
-        "7-Day Streak Star",
-        "Guninthalu Master",
-        "90% Accuracy Star",
-        "Storyteller Star",
-    ]
-    if not row:
-        return {
-            "points": base_pts,
-            "streak_days": default_streak,
-            "completed_assessments": default_completed,
-            "level": max(1, base_pts // 100),
-            "badges": default_badges,
-            "weak_words": [],
-        }
+    total_assessments = len(rows)
+    distinct_students = len({r["student_id"] for r in rows if r.get("student_id")})
+    avg_acc = round(sum(float(r.get("accuracy_pct") or 0.0) for r in rows) / total_assessments, 1) if total_assessments else 0.0
+    proficient_cnt = len({r["student_id"] for r in rows if float(r.get("accuracy_pct") or 0.0) >= 75.0})
+    bench_pct = round((proficient_cnt / distinct_students) * 100.0, 1) if distinct_students else 0.0
 
-    pts = max(base_pts, int(row["points"] or base_pts))
-    try:
-        stored_badges = json.loads(row["badges_json"] or "[]")
-    except Exception:
-        stored_badges = []
-    # Merge baseline badges with dynamically earned SQLite badges while preserving order
-    badges = list(dict.fromkeys(default_badges + stored_badges))
-    try:
-        weak_words = json.loads(row["weak_areas_json"] or "[]")
-    except Exception:
-        weak_words = []
-
-    raw_streak = int(row["streak_days"] or 0)
-    raw_completed = int(row["completed_assessments"] or 0)
-    # Keep streak and completed count consistent with baseline + persisted DB sessions
-    streak_days = max(default_streak, raw_streak)
-    completed_assessments = max(default_completed, default_completed + raw_completed)
+    te_rows = [r for r in rows if str(r.get("language") or "").lower() == "telugu"]
+    en_rows = [r for r in rows if str(r.get("language") or "").lower() == "english"]
 
     return {
-        "points": pts,
-        "streak_days": streak_days,
-        "completed_assessments": completed_assessments,
-        "level": max(1, pts // 100),
-        "badges": badges,
-        "weak_words": weak_words,
+        "total_students_assessed": distinct_students,
+        "total_assessments": total_assessments,
+        "avg_reading_proficiency": avg_acc,
+        "benchmark_attainment_pct": bench_pct,
+        "proficient_students": proficient_cnt,
+        "telugu_avg_accuracy": round(sum(float(r.get("accuracy_pct") or 0.0) for r in te_rows) / len(te_rows), 1) if te_rows else 0.0,
+        "telugu_avg_wpm": int(round(sum(int(r.get("wpm") or 0) for r in te_rows) / len(te_rows))) if te_rows else 0,
+        "telugu_avg_fluency": round(sum(float(r.get("fluency_score") or 0.0) for r in te_rows) / len(te_rows), 1) if te_rows else 0.0,
+        "english_avg_accuracy": round(sum(float(r.get("accuracy_pct") or 0.0) for r in en_rows) / len(en_rows), 1) if en_rows else 0.0,
+        "english_avg_wpm": int(round(sum(int(r.get("wpm") or 0) for r in en_rows) / len(en_rows))) if en_rows else 0,
+        "english_avg_fluency": round(sum(float(r.get("fluency_score") or 0.0) for r in en_rows) / len(en_rows), 1) if en_rows else 0.0,
+        "rows": rows,
     }
 
 
@@ -1363,8 +1588,11 @@ def save_comprehension_attempt(
     language: str,
     total_questions: int,
     correct_answers: int,
+    student_name: str = "",
+    grade: str = "Class 4",
+    user_email: str = "",
 ) -> float:
-    """Record a student's reading comprehension quiz score in SQLite."""
+    """Record a student's reading comprehension quiz score and update real user progress in SQLite."""
     init_auth_tables()
     score_pct = round((correct_answers / float(max(1, total_questions))) * 100.0, 1)
     conn = get_db_connection()
@@ -1377,6 +1605,64 @@ def save_comprehension_attempt(
         """,
         (student_id, passage_title, language, total_questions, correct_answers, score_pct),
     )
+
+    cur.execute("SELECT COUNT(*) AS cnt FROM akshara_reading_assessments WHERE student_id = ?", (student_id,))
+    comp_assess = int(cur.fetchone()["cnt"] or 0)
+    cur.execute("SELECT COUNT(*) AS cnt FROM akshara_comprehension_attempts WHERE student_id = ?", (student_id,))
+    comp_quizzes = int(cur.fetchone()["cnt"] or 0)
+
+    earned_quiz_pts = max(5, correct_answers * 5)
+    cur.execute("SELECT points, sessions_started, badges_json FROM akshara_student_progress WHERE student_id = ?", (student_id,))
+    prog = cur.fetchone()
+    progress_pct = min(100.0, round(comp_assess * 20.0 + comp_quizzes * 10.0, 1))
+
+    if prog:
+        try:
+            badges = json.loads(prog["badges_json"] or "[]")
+            if not isinstance(badges, list):
+                badges = []
+        except Exception:
+            badges = []
+        if score_pct >= 80.0 and "Comprehension Star" not in badges:
+            badges.append("Comprehension Star")
+        cur.execute(
+            """
+            UPDATE akshara_student_progress
+            SET points = ?,
+                sessions_started = ?,
+                reading_progress_pct = ?,
+                badges_json = ?,
+                updated_at = datetime('now')
+            WHERE student_id = ?
+            """,
+            (
+                int(prog["points"] or 0) + earned_quiz_pts,
+                max(int(prog["sessions_started"] or 0), comp_assess + comp_quizzes),
+                progress_pct,
+                json.dumps(badges, ensure_ascii=False),
+                student_id,
+            ),
+        )
+    else:
+        badges = ["Comprehension Star"] if score_pct >= 80.0 else []
+        cur.execute(
+            """
+            INSERT INTO akshara_student_progress (
+                student_id, user_email, student_name, grade, points, streak_days,
+                sessions_started, completed_assessments, reading_progress_pct, badges_json, weak_areas_json
+            ) VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?, ?, '[]')
+            """,
+            (
+                student_id,
+                user_email,
+                student_name or "Learner",
+                grade,
+                earned_quiz_pts,
+                progress_pct,
+                json.dumps(badges, ensure_ascii=False),
+            ),
+        )
+
     conn.commit()
     conn.close()
     return score_pct

@@ -63,8 +63,9 @@ GOOGLE_G_SVG = (
 # ---------------------------------------------------------------------------
 
 def _resolve_writable_db_path() -> str:
-    """Selects a writable SQLite path (/app/data/auth_users.db in Docker, or fallback)."""
-    candidates = [
+    """Selects a writable SQLite path (respecting optional SHR_AUTH_DB_PATH override)."""
+    env_override = os.environ.get("SHR_AUTH_DB_PATH", "").strip()
+    candidates = ([env_override] if env_override else []) + [
         os.path.join(_DATA_DIR, "auth_users.db"),
         os.path.join(_MAIN_DIR, "users.db"),
         "/tmp/shr_auth_users.db",
@@ -204,18 +205,38 @@ def init_auth_tables():
         """
         CREATE TABLE IF NOT EXISTS akshara_student_progress (
             student_id TEXT PRIMARY KEY,
+            user_email TEXT,
             student_name TEXT,
             grade TEXT,
-            points INTEGER DEFAULT 120,
-            streak_days INTEGER DEFAULT 5,
+            points INTEGER DEFAULT 0,
+            streak_days INTEGER DEFAULT 0,
+            sessions_started INTEGER DEFAULT 0,
             completed_assessments INTEGER DEFAULT 0,
-            badges_json TEXT DEFAULT '["First Step Reader", "Bilingual Explorer"]',
+            reading_progress_pct REAL DEFAULT 0.0,
+            badges_json TEXT DEFAULT '[]',
             weak_areas_json TEXT DEFAULT '[]',
             offline_saved_passages_json TEXT DEFAULT '[]',
             updated_at TIMESTAMP DEFAULT (datetime('now'))
         )
         """
     )
+    conn.commit()
+    cur.execute("PRAGMA table_info(akshara_student_progress)")
+    prog_cols = {
+        str(r[1] if isinstance(r, (tuple, list)) else r["name"]).lower()
+        for r in cur.fetchall()
+    }
+    for col_name, col_def in {
+        "user_email": "TEXT",
+        "sessions_started": "INTEGER DEFAULT 0",
+        "reading_progress_pct": "REAL DEFAULT 0.0",
+    }.items():
+        if col_name not in prog_cols:
+            try:
+                cur.execute(f"ALTER TABLE akshara_student_progress ADD COLUMN {col_name} {col_def}")
+                conn.commit()
+            except Exception:
+                pass
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS akshara_teacher_assignments (
@@ -564,6 +585,43 @@ def validate_email_address(email: str) -> Tuple[bool, str]:
 # User Account CRUD, Authentication & Google SSO Provisioning
 # ---------------------------------------------------------------------------
 
+def derive_display_name(full_name: str = "", email: str = "") -> str:
+    """
+    Return the user's real full name if available; otherwise derive a clean display name
+    from the email local-part (e.g., 'hema@gmail.com' -> 'Hema', 'rahul123@gmail.com' -> 'Rahul').
+    """
+    raw_name = re.sub(r"\s+", " ", str(full_name or "")).strip()
+    email_clean = (email or "").strip().lower()
+    prefix = email_clean.split("@")[0] if "@" in email_clean else email_clean
+
+    generic_placeholders = {"", "member", "user", "student", "candidate", "learner", "reader"}
+    if raw_name and raw_name.lower() not in generic_placeholders and raw_name.lower() != prefix:
+        # Clean accidental raw email-like strings or digits if full_name wasn't explicitly formatted
+        if "@" not in raw_name and not re.search(r"^[a-z0-9_.+-]+\d+$", raw_name.lower()):
+            return raw_name
+
+    source = prefix or raw_name or "Learner"
+    alpha_only = re.sub(r"[^a-zA-Z\u0C00-\u0C7F]+", " ", source).strip()
+    if alpha_only:
+        return " ".join(part.capitalize() for part in alpha_only.split())
+    return "Learner"
+
+
+def get_authenticated_user_id(user: Optional[Dict[str, Any]] = None) -> str:
+    """Return a stable, strictly user-scoped account identifier for database isolation."""
+    u = user if isinstance(user, dict) else (st.session_state.get("authenticated_user") or {})
+    if isinstance(u, dict) and u.get("id") is not None:
+        try:
+            return f"USR-{int(u['id']):05d}"
+        except Exception:
+            pass
+    email_key = str((u or {}).get("email") or (u or {}).get("username") or "").strip().lower()
+    if email_key:
+        digest = hashlib.sha256(email_key.encode("utf-8")).hexdigest()[:10].upper()
+        return f"USR-{digest}"
+    return ""
+
+
 def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
     """Fetch user row case-insensitively by email or username."""
     init_auth_tables()
@@ -620,7 +678,7 @@ def register_user_account(
 
     pwd_hash, salt = hash_password(password)
     now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    display_name = full_name.strip() or email_clean.split("@")[0].title()
+    display_name = derive_display_name(full_name, email_clean)
 
     try:
         cur.execute(
@@ -734,13 +792,13 @@ def authenticate_google_quick_user(email: str, full_name: str = "") -> Tuple[boo
     user = cur.fetchone()
 
     now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    display_name = full_name.strip() or email_clean.split("@")[0].replace(".", " ").title()
+    display_name = derive_display_name(full_name, email_clean)
 
     if user:
         user_dict = dict(user)
         curr_provider = str(user_dict.get("auth_provider") or "local").lower()
         next_provider = "google+local" if curr_provider in ("local", "google+local") else "google"
-        new_name = user_dict.get("full_name") or display_name
+        new_name = derive_display_name(user_dict.get("full_name") or full_name, email_clean)
         cur.execute(
             "UPDATE users SET last_login = ?, full_name = ?, auth_provider = ?, login_attempts = 0, lockout_end = NULL WHERE id = ?",
             (now_iso, new_name, next_provider, user_dict["id"]),
