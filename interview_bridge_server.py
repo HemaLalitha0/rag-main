@@ -15,6 +15,7 @@ Provides low-latency background HTTP endpoints on localhost:8765 to bridge:
 import base64
 import datetime
 import hashlib
+import html as _html
 import json
 import os
 import re
@@ -45,12 +46,12 @@ from voicebox_client import VoiceboxClient, VoiceboxUnavailableError
 
 # Thread-safe global session state shared between Streamlit and Live Call Room (preserved across hot-reloads)
 if not hasattr(sys, "_interview_bridge_lock"):
-    sys._interview_bridge_lock = threading.Lock()
+    sys._interview_bridge_lock = threading.RLock()
 SESSION_LOCK = sys._interview_bridge_lock
 
 # Dedicated lock for thread-safe ordered activity log writes
 if not hasattr(sys, "_interview_log_lock"):
-    sys._interview_log_lock = threading.Lock()
+    sys._interview_log_lock = threading.RLock()
 LOG_LOCK = sys._interview_log_lock
 
 # Turn-processing lock to prevent concurrent/duplicate answer submissions
@@ -60,10 +61,24 @@ TURN_PROCESSING_LOCK = sys._interview_turn_lock
 
 # Allowed State Machine Transitions (including canonical aliases from Section 6 & 7)
 VALID_STATE_TRANSITIONS: Dict[str, set] = {
-    "INITIALIZING": {"INTRODUCTION", "INTRODUCTION_PLAYING", "WAITING_FOR_READINESS", "INTERVIEW_ERROR", "ERROR", "COMPLETED", "INTERVIEW_COMPLETED"},
-    "INTRODUCTION": {"INTRODUCTION_PLAYING", "WAITING_FOR_READINESS", "PROCESSING_READINESS", "ASKING_QUESTION", "QUESTION_PLAYING", "INTERVIEW_ERROR", "ERROR", "COMPLETED"},
-    "INTRODUCTION_PLAYING": {"WAITING_FOR_READINESS", "PROCESSING_READINESS", "ASKING_QUESTION", "QUESTION_PLAYING", "INTERVIEW_ERROR", "ERROR", "COMPLETED"},
-    "INITIAL_GREETING": {"INTRODUCTION_PLAYING", "WAITING_FOR_READINESS", "PROCESSING_READINESS", "ASKING_QUESTION", "QUESTION_PLAYING", "INTERVIEW_ERROR", "ERROR", "COMPLETED"},
+    "IDLE": {"INITIALIZING", "INTRODUCTION", "INTRODUCTION_PLAYING", "INTERVIEWER_SPEAKING", "INTERVIEW_ERROR", "ERROR"},
+    "INITIALIZING": {"IDLE", "INTRODUCTION", "INTRODUCTION_PLAYING", "INTERVIEWER_SPEAKING", "WAITING_FOR_READINESS", "INTERVIEW_ERROR", "ERROR", "COMPLETED", "INTERVIEW_COMPLETED"},
+    "INTRODUCTION": {"INTRODUCTION_PLAYING", "INTERVIEWER_SPEAKING", "WAITING_FOR_READINESS", "PROCESSING_READINESS", "ASKING_QUESTION", "QUESTION_PLAYING", "INTERVIEW_ERROR", "ERROR", "COMPLETED", "INTERVIEW_COMPLETED"},
+    "INTRODUCTION_PLAYING": {"INTERVIEWER_SPEAKING", "WAITING_FOR_READINESS", "PROCESSING_READINESS", "ASKING_QUESTION", "QUESTION_PLAYING", "INTERVIEW_ERROR", "ERROR", "COMPLETED", "INTERVIEW_COMPLETED"},
+    "INITIAL_GREETING": {"INTRODUCTION_PLAYING", "INTERVIEWER_SPEAKING", "WAITING_FOR_READINESS", "PROCESSING_READINESS", "ASKING_QUESTION", "QUESTION_PLAYING", "INTERVIEW_ERROR", "ERROR", "COMPLETED", "INTERVIEW_COMPLETED"},
+    "INTERVIEWER_SPEAKING": {
+        "WAITING_FOR_READINESS",
+        "WAITING_FOR_CANDIDATE",
+        "LISTENING_TO_CANDIDATE",
+        "CANDIDATE_SPEAKING",
+        "RECORDING_ANSWER",
+        "PROCESSING_ANSWER",
+        "GENERATING_NEXT_QUESTION",
+        "COMPLETED",
+        "INTERVIEW_COMPLETED",
+        "INTERVIEW_ERROR",
+        "ERROR",
+    },
     "WAITING_FOR_READINESS": {
         "WAITING_FOR_READINESS",
         "PROCESSING_READINESS",
@@ -283,6 +298,8 @@ VALID_STATE_TRANSITIONS: Dict[str, set] = {
         "ANSWER_VALIDATION",
         "CLARIFICATION_REQUESTED",
         "REPEAT_REQUESTED",
+        "REPEATING_QUESTION",
+        "SKIPPING_QUESTION",
         "TRANSCRIPTION_RETRY",
         "EVALUATING_ANSWER",
         "ANSWER_EVALUATION",
@@ -293,9 +310,31 @@ VALID_STATE_TRANSITIONS: Dict[str, set] = {
         "LISTENING_TO_CANDIDATE",
         "LISTENING",
         "ASKING_QUESTION",
+        "INTERVIEWER_SPEAKING",
         "INTERVIEW_ERROR",
         "ERROR",
         "COMPLETED",
+        "INTERVIEW_COMPLETED",
+    },
+    "REPEATING_QUESTION": {
+        "ASKING_QUESTION",
+        "QUESTION_PLAYING",
+        "INTERVIEWER_SPEAKING",
+        "WAITING_FOR_CANDIDATE",
+        "LISTENING_TO_CANDIDATE",
+        "LISTENING",
+        "INTERVIEW_ERROR",
+        "ERROR",
+    },
+    "SKIPPING_QUESTION": {
+        "GENERATING_NEXT_QUESTION",
+        "NEXT_QUESTION",
+        "ASKING_QUESTION",
+        "INTERVIEWER_SPEAKING",
+        "COMPLETED",
+        "INTERVIEW_COMPLETED",
+        "INTERVIEW_ERROR",
+        "ERROR",
     },
     "CLARIFICATION_REQUESTED": {
         "ASKING_QUESTION",
@@ -397,10 +436,12 @@ VALID_STATE_TRANSITIONS: Dict[str, set] = {
 
 # Mapping from internal stage names to Section 6 & 7 canonical flow names
 STAGE_TO_FLOW_STATE: Dict[str, str] = {
-    "INITIALIZING": "INITIALIZING",
-    "INTRODUCTION": "INTRODUCTION_PLAYING",
+    "IDLE": "IDLE",
+    "INITIALIZING": "IDLE",
+    "INTRODUCTION": "INTRODUCTION",
     "INTRODUCTION_PLAYING": "INTRODUCTION_PLAYING",
     "INITIAL_GREETING": "INTRODUCTION_PLAYING",
+    "INTERVIEWER_SPEAKING": "INTERVIEWER_SPEAKING",
     "WAITING_FOR_READINESS": "WAITING_FOR_READINESS",
     "PROCESSING_READINESS": "PROCESSING_READINESS",
     "ASKING_QUESTION": "ASKING_QUESTION",
@@ -408,6 +449,7 @@ STAGE_TO_FLOW_STATE: Dict[str, str] = {
     "WAITING_FOR_CANDIDATE": "WAITING_FOR_CANDIDATE",
     "LISTENING_TO_CANDIDATE": "WAITING_FOR_CANDIDATE",
     "LISTENING": "WAITING_FOR_CANDIDATE",
+    "CANDIDATE_SPEAKING": "CANDIDATE_SPEAKING",
     "RECORDING_ANSWER": "RECORDING_ANSWER",
     "RECORDING": "RECORDING_ANSWER",
     "WAITING_FOR_SILENCE": "WAITING_FOR_SILENCE",
@@ -418,12 +460,14 @@ STAGE_TO_FLOW_STATE: Dict[str, str] = {
     "PROCESSING_ANSWER": "PROCESSING_ANSWER",
     "CLARIFICATION_REQUESTED": "CLARIFICATION_REQUESTED",
     "REPEAT_REQUESTED": "REPEAT_REQUESTED",
+    "REPEATING_QUESTION": "REPEATING_QUESTION",
+    "SKIPPING_QUESTION": "SKIPPING_QUESTION",
     "TRANSCRIPTION_RETRY": "TRANSCRIPTION_RETRY",
     "EVALUATING_ANSWER": "PROCESSING_ANSWER",
     "ANSWER_EVALUATION": "PROCESSING_ANSWER",
     "ACKNOWLEDGING_ANSWER": "ACKNOWLEDGING_ANSWER",
     "NEXT_QUESTION": "NEXT_QUESTION",
-    "GENERATING_NEXT_QUESTION": "NEXT_QUESTION",
+    "GENERATING_NEXT_QUESTION": "GENERATING_NEXT_QUESTION",
     "NEXT_QUESTION_GENERATION": "NEXT_QUESTION",
     "COMPLETED": "INTERVIEW_COMPLETED",
     "INTERVIEW_COMPLETED": "INTERVIEW_COMPLETED",
@@ -438,30 +482,35 @@ _DEFAULT_LIVE_SESSION: Dict[str, Any] = {
     "audio_generating": False,
     "interviewer_name": "Manideep",
     "voice_profile_id": VOICEBOX_PROFILES["Manideep"],
+    "locked_voice_id": VOICEBOX_PROFILES["Manideep"],
     "voice_error": None,
     "candidate_name": "Candidate",
     "current_question_idx": 0,
     "questions": [],  # List of dicts: {"id": int, "text": str, "category": str, "difficulty": str, ...}
     "session_records": [],
+    "conversation_turns": [],  # Chronological dialogue entries for Interviewer & Candidate panels
+    "turn_seq_counter": 0,
     "answered_question_ids": [],
     "processed_audio_hashes": [],
     "question_clarification_counts": {},
     "plan_metadata": {},
-    "call_stage": "INITIALIZING",
-    "canonical_state": "INITIALIZING",
-    "flow_state": "INITIALIZING",
-    "state_history": ["INITIALIZING"],
-    "flow_state_history": ["INITIALIZING"],
+    "call_stage": "IDLE",
+    "canonical_state": "IDLE",
+    "flow_state": "IDLE",
+    "state_history": ["IDLE"],
+    "flow_state_history": ["IDLE"],
     "pending_follow_up_question": None,
     "active_speaker": "syna",  # "syna" | "candidate" | "waiting" | "none"
     "subtitles": "Connecting to interviewer...",
     "live_transcript": "",
+    "last_final_candidate_transcript": "",
     "current_audio_b64": "",
     "closing_audio_b64": "",
     "last_turn_timestamp": time.time(),
     "candidate_silent_prompts_count": 0,
-    "silence_threshold_ms": 20000,
-    "max_inactivity_timeout_ms": 20000,
+    "silence_threshold_ms": 2400,         # 2.4s continuous silence AFTER candidate speech stops -> submit answer
+    "max_inactivity_timeout_ms": 20000,   # 20.0s inactivity BEFORE candidate starts speaking -> auto-skip/advance
+    "thinking_grace_ms": 0,               # Extra grace when candidate asks "Give me a moment"
     "is_processing_turn": False,
     "last_submission_hash": "",
     "activity_logs": [],
@@ -627,6 +676,44 @@ def format_activity_logs_as_text(logs: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _append_conversation_turn(
+    role: str,
+    speaker_name: str,
+    label: str,
+    text: str,
+    question_number: int = 0,
+) -> None:
+    """
+    Append a clean, chronological conversation entry to LIVE_SESSION['conversation_turns'].
+    Deduplicates adjacent identical entries and strips HTML entities / internal artifacts.
+    """
+    clean_text = _html.unescape(str(text or "")).strip()
+    if not clean_text:
+        return
+    clean_text = _sanitize_log_text(clean_text)
+    norm_role = "INTERVIEWER" if str(role).upper() in ("INTERVIEWER", "SYNA") else "CANDIDATE"
+    ts_str = datetime.datetime.now().strftime("%H:%M:%S")
+    with SESSION_LOCK:
+        turns = LIVE_SESSION.setdefault("conversation_turns", [])
+        if turns:
+            last = turns[-1]
+            if last.get("role") == norm_role and last.get("text") == clean_text and last.get("label") == label:
+                return
+        seq = int(LIVE_SESSION.get("turn_seq_counter", 0)) + 1
+        LIVE_SESSION["turn_seq_counter"] = seq
+        turns.append({
+            "id": seq,
+            "role": norm_role,
+            "speaker_name": str(speaker_name or ("Interviewer" if norm_role == "INTERVIEWER" else "Candidate")),
+            "label": str(label or norm_role),
+            "text": clean_text,
+            "question_number": int(question_number or 0),
+            "timestamp": ts_str,
+        })
+        if norm_role == "CANDIDATE":
+            LIVE_SESSION["last_final_candidate_transcript"] = clean_text
+
+
 def _transition_state_locked(
     target_stage: str,
     canonical_alias: Optional[str] = None,
@@ -634,20 +721,44 @@ def _transition_state_locked(
 ) -> bool:
     """
     Validate and execute a state transition inside SESSION_LOCK.
-    Records the transition in state_history, flow_state_history, and the Live Activity Log.
+    Prevents old/stale callbacks from reverting terminal INTERVIEW_COMPLETED state.
+    Records transitions in state_history, flow_state_history, and the Live Activity Log.
     """
-    current = LIVE_SESSION.get("call_stage", "INITIALIZING")
+    current = LIVE_SESSION.get("call_stage", "IDLE")
     prev_flow = LIVE_SESSION.get("flow_state", STAGE_TO_FLOW_STATE.get(current, current))
+
+    # Block any late/stale transition from overwriting a completed session unless starting a brand-new session
+    if current in ("COMPLETED", "INTERVIEW_COMPLETED") and target_stage not in (
+        "IDLE", "INITIALIZING", "INTRODUCTION", "INTRODUCTION_PLAYING", "COMPLETED", "INTERVIEW_COMPLETED"
+    ):
+        log_interview_event(
+            speaker="SYSTEM",
+            event="Blocked Stale Transition",
+            content=f"Ignored transition {current} -> {target_stage} ({reason or 'terminal session'})",
+            status="RETRY",
+        )
+        return False
+
     allowed = VALID_STATE_TRANSITIONS.get(current)
     if allowed is not None and target_stage not in allowed and target_stage != current:
-        pass
+        log_interview_event(
+            speaker="SYSTEM",
+            event="Non-Standard State Transition",
+            content=f"Guarded transition {current} -> {target_stage} ({reason or 'guarded'})",
+            status="WAITING",
+        )
+
     LIVE_SESSION["call_stage"] = target_stage
     canon = canonical_alias or (
         "WAITING_FOR_CANDIDATE"
         if target_stage == "LISTENING_TO_CANDIDATE"
         else ("INTERVIEW_COMPLETED" if target_stage == "COMPLETED" else target_stage)
     )
-    flow_state = STAGE_TO_FLOW_STATE.get(target_stage, STAGE_TO_FLOW_STATE.get(canon, canon))
+    flow_state = (
+        STAGE_TO_FLOW_STATE.get(canonical_alias, STAGE_TO_FLOW_STATE.get(target_stage, canon))
+        if canonical_alias
+        else STAGE_TO_FLOW_STATE.get(target_stage, canon)
+    )
     LIVE_SESSION["canonical_state"] = canon
     LIVE_SESSION["flow_state"] = flow_state
 
@@ -677,24 +788,36 @@ def _synthesize_interviewer_audio(
     event_context: str = "Interviewer Speech",
 ) -> tuple[str, Optional[str]]:
     """
-    Synthesize interviewer audio strictly using the candidate's selected Voicebox voice profile ID.
-    Logs TTS start, completion, Voice ID, Voice Name, and measured duration.
+    Synthesize interviewer audio strictly using the candidate's locked Voicebox voice profile ID.
+    Logs the selected Voice ID before every request and reports any voice error instead of switching voices.
     """
-    prof_name = get_voice_profile_name(voice_profile_id)
+    locked_id = LIVE_SESSION.get("locked_voice_id") or LIVE_SESSION.get("voice_profile_id") or voice_profile_id
+    target_voice_id = voice_profile_id or locked_id
+    if LIVE_SESSION.get("active") and locked_id and target_voice_id != locked_id:
+        err_msg = f"Blocked voice drift: attempted '{target_voice_id}', expected locked '{locked_id}'."
+        log_interview_event(speaker="SYSTEM", event="Voice Lock Violation", content=err_msg, status="FAILED")
+        return "", err_msg
+
+    prof_name = get_voice_profile_name(target_voice_id)
+    print(f"[MockMate TTS] context={event_context} | locked_voice={prof_name} ({target_voice_id})", flush=True)
     t0 = time.perf_counter()
     log_interview_event(
         speaker="SYNA",
         event="TTS Generation Started",
-        content=f"Synthesizing {event_context} with Voicebox profile '{prof_name}' ({voice_profile_id})",
+        content=f"Synthesizing {event_context} with locked Voicebox profile '{prof_name}' ({target_voice_id})",
         status="WAITING",
-        details={"voice_id": voice_profile_id, "voice_name": prof_name, "context": event_context},
+        details={"voice_id": target_voice_id, "voice_name": prof_name, "context": event_context},
     )
     try:
-        tts_meta = synthesize_interviewer_turn_audio_detailed(text, voice_profile_id=voice_profile_id)
+        tts_meta = synthesize_interviewer_turn_audio_detailed(text, voice_profile_id=target_voice_id)
         audio_bytes = tts_meta.get("audio_bytes", b"")
         dur_ms = tts_meta.get("duration_ms", round((time.perf_counter() - t0) * 1000.0, 2))
-        resolved_vid = tts_meta.get("voice_id", voice_profile_id)
+        resolved_vid = tts_meta.get("voice_id", target_voice_id)
         resolved_vname = tts_meta.get("voice_name", prof_name)
+        if resolved_vid != target_voice_id:
+            err_msg = f"Voicebox returned unexpected voice '{resolved_vid}' instead of '{target_voice_id}'."
+            log_interview_event(speaker="SYSTEM", event="Voice Lock Error", content=err_msg, status="FAILED")
+            return "", err_msg
         source = tts_meta.get("source", "voicebox")
         size_kb = round(len(audio_bytes) / 1024.0, 1) if audio_bytes else 0.0
 
@@ -717,14 +840,14 @@ def _synthesize_interviewer_audio(
             )
             return base64.b64encode(audio_bytes).decode("utf-8"), None
 
-        err_msg = f"Interviewer audio for {prof_name} ({voice_profile_id}) returned empty audio bytes."
+        err_msg = f"Interviewer audio for {prof_name} ({target_voice_id}) returned empty audio bytes."
         log_interview_event(
             speaker="SYSTEM",
             event="TTS Generation Failed",
             content=err_msg,
             duration_ms=dur_ms,
             status="FAILED",
-            details={"voice_id": voice_profile_id, "voice_name": prof_name},
+            details={"voice_id": target_voice_id, "voice_name": prof_name},
         )
         return "", err_msg
     except Exception as err:
@@ -732,12 +855,12 @@ def _synthesize_interviewer_audio(
         log_interview_event(
             speaker="SYSTEM",
             event="TTS Generation Error",
-            content=f"Voicebox error for {prof_name} ({voice_profile_id}): {err}",
+            content=f"Voicebox error for {prof_name} ({target_voice_id}): {err}",
             duration_ms=dur_ms,
             status="FAILED",
-            details={"voice_id": voice_profile_id, "voice_name": prof_name, "error": str(err)},
+            details={"voice_id": target_voice_id, "voice_name": prof_name, "error": str(err)},
         )
-        print(f"[Voicebox Error for {prof_name} ({voice_profile_id})]: {err}")
+        print(f"[Voicebox Error for {prof_name} ({target_voice_id})]: {err}")
         return "", str(err)
 
 
@@ -826,27 +949,34 @@ def reset_live_session(
         LIVE_SESSION["session_start_ts"] = now_ts
         LIVE_SESSION["interviewer_name"] = resolved_name
         LIVE_SESSION["voice_profile_id"] = resolved_id
+        LIVE_SESSION["locked_voice_id"] = resolved_id
         LIVE_SESSION["voice_error"] = None
         LIVE_SESSION["candidate_name"] = cand_name
         LIVE_SESSION["current_question_idx"] = 0
         LIVE_SESSION["questions"] = copied_questions
         LIVE_SESSION["session_records"] = []
+        LIVE_SESSION["conversation_turns"] = []
+        LIVE_SESSION["turn_seq_counter"] = 0
         LIVE_SESSION["answered_question_ids"] = []
         LIVE_SESSION["processed_audio_hashes"] = []
         LIVE_SESSION["question_clarification_counts"] = {}
         LIVE_SESSION["plan_metadata"] = dict(plan_metadata or {})
         LIVE_SESSION["call_stage"] = "INITIALIZING"
-        LIVE_SESSION["canonical_state"] = "INITIALIZING"
-        LIVE_SESSION["flow_state"] = "INITIALIZING"
-        LIVE_SESSION["state_history"] = ["INITIALIZING"]
-        LIVE_SESSION["flow_state_history"] = ["INITIALIZING"]
+        LIVE_SESSION["canonical_state"] = "IDLE"
+        LIVE_SESSION["flow_state"] = "IDLE"
+        LIVE_SESSION["state_history"] = ["IDLE"]
+        LIVE_SESSION["flow_state_history"] = ["IDLE"]
         LIVE_SESSION["pending_follow_up_question"] = None
         LIVE_SESSION["active_speaker"] = "syna"
         LIVE_SESSION["live_transcript"] = ""
+        LIVE_SESSION["last_final_candidate_transcript"] = ""
         LIVE_SESSION["current_audio_b64"] = ""
         LIVE_SESSION["closing_audio_b64"] = ""
         LIVE_SESSION["last_turn_timestamp"] = now_ts
         LIVE_SESSION["candidate_silent_prompts_count"] = 0
+        LIVE_SESSION["silence_threshold_ms"] = 2400
+        LIVE_SESSION["max_inactivity_timeout_ms"] = 20000
+        LIVE_SESSION["thinking_grace_ms"] = 0
         LIVE_SESSION["is_processing_turn"] = False
         LIVE_SESSION["last_submission_hash"] = ""
         LIVE_SESSION["activity_logs"] = []
@@ -877,14 +1007,16 @@ def reset_live_session(
 
     # Exact required universal introduction structure across all 4 voices:
     # "Good morning, [Candidate Name]! Welcome to your mock interview. I'm [Interviewer Name], and I'll be your interviewer today. I hope you're doing well. We'll have a professional and interactive interview session. Are you comfortable? Shall we get started?"
+    _hr = datetime.datetime.now().hour
+    _salutation = "Good morning" if _hr < 12 else ("Good afternoon" if _hr < 17 else "Good evening")
     full_greeting = (
-        f"Good morning, {cand_name}! Welcome to your mock interview. "
+        f"{_salutation}, {cand_name}! Welcome to your mock interview. "
         f"I'm {resolved_name}, and I'll be your interviewer today. I hope you're doing well. "
         f"We'll have a professional and interactive interview session. "
         f"Are you comfortable? Shall we get started?"
     )
     fallback_greeting_generic = (
-        f"Good morning! Welcome to your mock interview. "
+        f"{_salutation}! Welcome to your mock interview. "
         f"I'm {resolved_name}, and I'll be your interviewer today. I hope you're doing well. "
         f"We'll have a professional and interactive interview session. "
         f"Are you comfortable? Shall we get started?"
@@ -951,6 +1083,15 @@ def reset_live_session(
         LIVE_SESSION["current_audio_b64"] = instant_b64
         LIVE_SESSION["subtitles"] = chosen_greeting
 
+    if not (voice_init_err and not is_valid_voice):
+        _append_conversation_turn(
+            role="INTERVIEWER",
+            speaker_name=resolved_name,
+            label="Introduction",
+            text=chosen_greeting,
+            question_number=0,
+        )
+
     if not voice_init_err:
         if blocking_greeting and not instant_b64:
             _bg_prepare_session_audio(session_token, chosen_greeting, copied_questions, resolved_id, greeting_already_loaded=False)
@@ -981,7 +1122,8 @@ def get_live_state() -> Dict[str, Any]:
             "elapsed_sec": round(elapsed_sec, 1),
             "audio_generating": LIVE_SESSION.get("audio_generating", False),
             "interviewer_name": LIVE_SESSION["interviewer_name"],
-            "voice_profile_id": LIVE_SESSION["voice_profile_id"],
+            "voice_profile_id": LIVE_SESSION.get("locked_voice_id") or LIVE_SESSION["voice_profile_id"],
+            "locked_voice_id": LIVE_SESSION.get("locked_voice_id") or LIVE_SESSION["voice_profile_id"],
             "voice_error": LIVE_SESSION["voice_error"],
             "candidate_name": LIVE_SESSION["candidate_name"],
             "role": meta.get("role", ""),
@@ -993,9 +1135,11 @@ def get_live_state() -> Dict[str, Any]:
             "state_history": list(LIVE_SESSION.get("state_history", [])),
             "flow_state_history": list(LIVE_SESSION.get("flow_state_history", [])),
             "active_speaker": LIVE_SESSION["active_speaker"],
-            "subtitles": LIVE_SESSION["subtitles"],
-            "live_transcript": LIVE_SESSION["live_transcript"],
-            "current_question": curr_q,
+            "subtitles": _html.unescape(str(LIVE_SESSION.get("subtitles") or "")),
+            "live_transcript": _html.unescape(str(LIVE_SESSION.get("live_transcript") or "")),
+            "last_final_candidate_transcript": _html.unescape(str(LIVE_SESSION.get("last_final_candidate_transcript") or "")),
+            "conversation_turns": list(LIVE_SESSION.get("conversation_turns", [])),
+            "current_question": _html.unescape(str(curr_q or "")),
             "current_question_id": curr_q_id,
             "current_category": curr_cat,
             "current_difficulty": curr_diff,
@@ -1009,8 +1153,9 @@ def get_live_state() -> Dict[str, Any]:
             "timing_metrics": dict(LIVE_SESSION.get("timing_metrics", {})),
             "current_audio_b64": LIVE_SESSION["current_audio_b64"],
             "closing_audio_b64": LIVE_SESSION["closing_audio_b64"],
-            "silence_threshold_ms": LIVE_SESSION.get("silence_threshold_ms", 20000),
+            "silence_threshold_ms": LIVE_SESSION.get("silence_threshold_ms", 2400),
             "max_inactivity_timeout_ms": LIVE_SESSION.get("max_inactivity_timeout_ms", 20000),
+            "thinking_grace_ms": LIVE_SESSION.get("thinking_grace_ms", 0),
             "exit_requested": LIVE_SESSION["exit_requested"],
             "finished": LIVE_SESSION["call_stage"] in ("COMPLETED", "INTERVIEW_COMPLETED") or LIVE_SESSION.get("finished", False),
         }
@@ -1285,18 +1430,52 @@ FILLER_INTERJECTIONS = {
 }
 
 
+def _classify_intent_with_llm(transcript: str, current_question_text: str = "") -> Optional[Tuple[str, str]]:
+    """
+    Use the configured LLM for contextual candidate intent classification so natural phrasing
+    is understood beyond keyword lists. Returns (intent, reason) or None if unavailable.
+    """
+    prompt = f"""
+You are classifying a live interview candidate's spoken response to an interview question.
+Current Interview Question: "{current_question_text or 'Tell me about your relevant experience.'}"
+Candidate Utterance: "{transcript}"
+
+Classify the intent into EXACTLY ONE label:
+- "REPEAT_REQUESTED": Candidate asks to repeat, re-read, slow down, or says they missed/didn't catch the question (e.g., "Could you say that again slowly?", "I missed the last part").
+- "SKIP_QUESTION": Candidate explicitly does not know the answer, has no experience with it, is unsure, or wants to skip / move to the next question (e.g., "I don't know", "I haven't worked on that", "I'm not sure", "Can we move on?", "Skip this").
+- "NEED_MORE_TIME": Candidate asks for a moment or time to think before answering (e.g., "Give me a moment", "Let me think", "One second please").
+- "CLARIFICATION_REQUESTED": Candidate asks an interview-related clarifying question or asks to explain/simplify what the question means.
+- "STOP_INTERVIEW": Candidate explicitly asks to end/quit/stop the interview completely.
+- "ANSWER": Candidate is providing a genuine answer (or partial attempt) to the question.
+
+Return strict JSON ONLY:
+{{"intent": "REPEAT_REQUESTED|SKIP_QUESTION|NEED_MORE_TIME|CLARIFICATION_REQUESTED|STOP_INTERVIEW|ANSWER", "reason": "short reason"}}
+"""
+    try:
+        raw = call_llm(
+            prompt=prompt,
+            system_prompt="You are a precise conversational NLU classifier for an executive interviewer. Return strict JSON.",
+            json_mode=True,
+        )
+        parsed = clean_json_response(raw)
+        if isinstance(parsed, dict):
+            lbl = str(parsed.get("intent", "")).strip().upper()
+            rsn = str(parsed.get("reason", "LLM contextual intent")).strip()
+            valid = {"REPEAT_REQUESTED", "SKIP_QUESTION", "NEED_MORE_TIME", "CLARIFICATION_REQUESTED", "STOP_INTERVIEW", "ANSWER"}
+            if lbl in valid:
+                return lbl, f"LLM Intent: {rsn}"
+    except Exception:
+        pass
+    return None
+
+
 def classify_candidate_turn_intent(
     transcript: str,
     current_question_text: str = "",
 ) -> Tuple[str, str]:
     """
     Context-aware intent classification for a candidate utterance during an active question turn.
-    Returns (intent, reason) where intent is one of:
-      - 'STOP_INTERVIEW'          : Explicit request to end/exit the interview
-      - 'CLARIFICATION_REQUESTED' : Candidate asks to explain, simplify, clarify, or give an example
-      - 'REPEAT_REQUESTED'        : Candidate asks to repeat or re-read the question
-      - 'NOISE_OR_FILLER'         : Only non-speech hesitation fillers ('uh', 'um', 'hmm')
-      - 'ANSWER'                  : Genuine candidate interview response (including short meaningful answers)
+    Combines fast deterministic grammar guards with LLM contextual NLU classification.
     """
     cleaned = re.sub(r"\s+", " ", (transcript or "").strip())
     lower_t = cleaned.lower().strip(" .,!?:;\"'()-[]{}…")
@@ -1325,40 +1504,67 @@ def classify_candidate_turn_intent(
         if re.search(pat, lower_t) and word_count <= 10:
             return "STOP_INTERVIEW", f"Matched exit command ({pat})"
 
-    # 1b. Candidate requests more time after an inactivity check-in or thinking pause
+    # 1b. Candidate requests more time ("Give me a moment", "Let me think", "I need some time")
     more_time_phrases = [
-        r"\bi\s+need\s+more\s+time\b",
-        r"\bneed\s+a\s+(?:minute|second|moment)\b",
-        r"\bgive\s+me\s+(?:a\s+)?(?:minute|second|moment|more\s+time)\b",
+        r"\bi\s+need\s+(?:more\s+|some\s+)?time\b",
+        r"\bneed\s+(?:a\s+)?(?:minute|second|moment|more\s+time|some\s+time)\b",
+        r"\bgive\s+me\s+(?:a\s+)?(?:minute|second|moment|more\s+time|some\s+time)\b",
         r"\blet\s+me\s+think\b",
-        r"\bone\s+(?:moment|second|minute)\s+please\b",
+        r"\bone\s+(?:moment|second|minute)\b",
+        r"\bhold\s+on\s+(?:a\s+)?(?:second|moment|minute)?\b",
     ]
     for pat in more_time_phrases:
-        if re.search(pat, lower_t) and word_count <= 12:
+        if re.search(pat, lower_t) and word_count <= 14:
             return "NEED_MORE_TIME", f"Candidate requested more thinking time ({pat})"
 
-    # 1c. Candidate explicitly asks to skip the current question
+    # 1c. Candidate doesn't know OR explicitly asks to skip / move to next question
     skip_phrases = [
         r"\bskip\s+(?:this\s+|the\s+)?question\b",
+        r"\bskip\s+(?:this|it|that)\b",
         r"\bplease\s+skip\b",
+        r"\bcan\s+we\s+skip\b",
+        r"\bcould\s+we\s+skip\b",
         r"\bi(?:'d|\s+would)\s+like\s+to\s+skip\b",
-        r"\bmove\s+to\s+the\s+next\s+question\b",
+        r"\bmove\s+(?:on\s+)?to\s+the\s+next\s+(?:question|one)\b",
+        r"\blet(?:'s|\s+us)\s+move\s+(?:on|to\s+the\s+next)\b",
         r"\bnext\s+question\s+please\b",
-        r"\bpass\s+on\s+this\s+question\b",
+        r"\bpass\s+on\s+this(?:\s+question)?\b",
+        r"\bi\s+(?:don't|do\s+not)\s+know(?:\s+the\s+answer|\s+that|\s+this)?\b",
+        r"\bi(?:'m|\s+am)\s+not\s+sure(?:\s+about\s+(?:that|this))?\b",
+        r"\bi\s+have\s+no\s+idea\b",
+        r"\bi\s+(?:haven't|have\s+not)\s+worked\s+on\s+(?:that|this)\b",
+        r"\bno\s+idea\b",
     ]
     for pat in skip_phrases:
-        if re.search(pat, lower_t) and word_count <= 12:
-            return "SKIP_QUESTION", f"Candidate requested to skip question ({pat})"
+        if re.search(pat, lower_t) and word_count <= 16:
+            return "SKIP_QUESTION", f"Candidate unknown/skip response ({pat})"
 
-    # 2. Contextual Clarification Detection (only when utterance is not a long substantive answer)
-    # Substantive answer guard: if the candidate spoke > 28 words explaining their work, don't misclassify
+    # 2. Repeat Question Detection ("Can you repeat?", "Could you explain that again?", "Say that slowly?")
     if word_count <= 26:
+        repeat_patterns = [
+            (r"\b(?:can|could|would|will)\s+you\s+(?:please\s+)?repeat\b", "Asked interviewer to repeat the question"),
+            (r"\brepeat\s+(?:the\s+question|that\s+question|that|it|again)\b", "Requested question repetition"),
+            (r"\b(?:please\s+)?say\s+(?:that|the\s+question|it)\s+(?:again|slowly|more\s+slowly)\b", "Asked to repeat slowly or again"),
+            (r"\b(?:can|could|would)\s+you\s+(?:please\s+)?(?:say|speak|read)\s+(?:that|it|the\s+question)\s+slowly\b", "Asked interviewer to say that slowly"),
+            (r"\b(?:can|could)\s+you\s+ask\s+(?:that|it|the\s+question)\s+again\b", "Asked to repeat the question"),
+            (r"\b(?:can|could|would)\s+you\s+explain\s+(?:that|the\s+question|it)\s+again\b", "Asked to explain/repeat the question again"),
+            (r"\bpardon\s+me\b", "Requested repetition ('pardon me')"),
+            (r"\bcome\s+again\b", "Requested repetition ('come again')"),
+            (r"\bwhat\s+was\s+the\s+question\b", "Asked 'What was the question'"),
+            (r"\b(?:i\s+)?(?:missed|didn't\s+hear|did\s+not\s+hear|didn't\s+catch)\s+(?:the\s+question|that)\b", "Candidate did not hear the question"),
+            (r"\bi\s+(?:didn't|did\s+not)\s+(?:quite\s+)?(?:understand|get|follow)\b", "Candidate stated they did not understand"),
+            (r"\bhear\s+the\s+question\s+again\b", "Requested to hear the question again"),
+        ]
+        for pat, reason in repeat_patterns:
+            if re.search(pat, lower_t):
+                return "REPEAT_REQUESTED", reason
+
+        # 3. Contextual Clarification Detection (only when utterance is not a substantive answer)
         clarification_patterns = [
             (r"\b(?:can|could|would|will)\s+you\s+(?:please\s+)?explain\b", "Asked interviewer to explain the question"),
             (r"\bplease\s+explain\b", "Requested explanation in simpler terms"),
-            (r"\bexplain\s+(?:the\s+question|that|this|it|again)\b", "Requested explanation of the current question"),
+            (r"\bexplain\s+(?:the\s+question|that|this|it)\b", "Requested explanation of the current question"),
             (r"\b(?:in\s+)?(?:simple|simpler)\s+(?:words|terms|language)\b", "Requested explanation in simple words"),
-            (r"\bi\s+(?:didn't|did\s+not|don't|do\s+not)\s+(?:quite\s+)?(?:understand|get|follow|catch)\b", "Candidate stated they did not understand"),
             (r"\bwhat\s+do\s+you\s+mean\b", "Asked 'What do you mean' for clarification"),
             (r"\bwhat\s+does\s+that\s+mean\b", "Asked 'What does that mean' for clarification"),
             (r"\bwhat\s+is\s+meant\s+by\b", "Asked 'What is meant by' for clarification"),
@@ -1373,7 +1579,6 @@ def classify_candidate_turn_intent(
             if re.search(pat, lower_t):
                 return "CLARIFICATION_REQUESTED", reason
 
-        # Contextual check: short question directed at the interviewer ("Are you asking about...", "Do you mean...")
         interviewer_directed_q = [
             r"^(?:sorry\s*,?\s*)?(?:are\s+you\s+asking|do\s+you\s+mean|do\s+you\s+want\s+me\s+to|should\s+i\s+focus\s+on|which\s+part\s+of)\b",
         ]
@@ -1381,33 +1586,18 @@ def classify_candidate_turn_intent(
             if re.search(pat, lower_t) and word_count <= 18:
                 return "CLARIFICATION_REQUESTED", "Contextual clarification question directed at interviewer"
 
-        # 3. Repeat Question Detection
-        repeat_patterns = [
-            (r"\b(?:can|could|would|will)\s+you\s+(?:please\s+)?repeat\b", "Asked interviewer to repeat the question"),
-            (r"\brepeat\s+(?:the\s+question|that\s+question|that|it|again)\b", "Requested question repetition"),
-            (r"\b(?:please\s+)?say\s+(?:that|the\s+question|it)\s+again\b", "Asked to say the question again"),
-            (r"\b(?:can|could)\s+you\s+ask\s+(?:that|it|the\s+question)\s+again\b", "Asked to repeat the question"),
-            (r"\bpardon\s+me\b", "Requested repetition ('pardon me')"),
-            (r"\bcome\s+again\b", "Requested repetition ('come again')"),
-            (r"\bwhat\s+was\s+the\s+question\b", "Asked 'What was the question'"),
-            (r"\b(?:i\s+)?(?:missed|didn't\s+hear|did\s+not\s+hear)\s+the\s+question\b", "Candidate did not hear the question"),
-            (r"\bhear\s+the\s+question\s+again\b", "Requested to hear the question again"),
-        ]
-        for pat, reason in repeat_patterns:
-            if re.search(pat, lower_t):
-                return "REPEAT_REQUESTED", reason
-
     # 4. Distinguish pure hesitation fillers ('uh', 'um', 'hmm') from short meaningful answers
     non_filler_words = [w for w in alpha_words if w not in FILLER_INTERJECTIONS]
     if not non_filler_words:
         return "NOISE_OR_FILLER", f"Only hesitation filler tokens detected ({alpha_words})"
-
-    # If single character token only (e.g. "a" or "i")
     if len(non_filler_words) == 1 and len(non_filler_words[0]) < 2 and not any(c.isdigit() for c in lower_t):
         return "NOISE_OR_FILLER", f"Single-character indistinct token ('{non_filler_words[0]}')"
 
-    if len(non_filler_words) <= 3:
-        return "ANSWER", f"Valid concise candidate answer ({len(non_filler_words)} meaningful words)"
+    # 5. For ambiguous short utterances / questions, consult LLM contextual NLU classifier
+    if word_count <= 22:
+        llm_res = _classify_intent_with_llm(cleaned, current_question_text=current_question_text)
+        if llm_res is not None:
+            return llm_res
 
     return "ANSWER", f"Valid candidate interview answer ({word_count} words)"
 
@@ -1587,12 +1777,24 @@ def handle_readiness_confirmation(
         syna_msg = q1_text
 
     with SESSION_LOCK:
-        LIVE_SESSION["audio_generating"] = True
-        LIVE_SESSION["current_audio_b64"] = ""
-        LIVE_SESSION["current_question_idx"] = 0
-        _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason="Candidate confirmed readiness; starting Question 1")
-        LIVE_SESSION["subtitles"] = syna_msg
-        LIVE_SESSION["active_speaker"] = "syna"
+        if session_token and LIVE_SESSION.get("session_token") != session_token:
+            stale_session = True
+        else:
+            stale_session = False
+            LIVE_SESSION["audio_generating"] = True
+            LIVE_SESSION["current_audio_b64"] = ""
+            LIVE_SESSION["current_question_idx"] = 0
+            LIVE_SESSION["thinking_grace_ms"] = 0
+            _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason="Candidate confirmed readiness; starting Question 1")
+            LIVE_SESSION["subtitles"] = syna_msg
+            LIVE_SESSION["active_speaker"] = "syna"
+            locked_name = LIVE_SESSION.get("interviewer_name", get_voice_profile_name(voice_id))
+    if stale_session:
+        return {"status": "stale_session", **get_live_state()}
+
+    if transcript and not transcript.startswith("Yes, I am ready"):
+        _append_conversation_turn("CANDIDATE", candidate_name, "Ready Confirmation", transcript, question_number=0)
+    _append_conversation_turn("INTERVIEWER", locked_name, "Question 1", syna_msg, question_number=1)
 
     log_interview_event(
         speaker="SYNA",
@@ -1615,27 +1817,25 @@ def handle_readiness_confirmation(
 
 def handle_inactivity_timeout() -> Dict[str, Any]:
     """
-    Handles candidate inactivity timeout.
-    POST-INTRO BEHAVIOUR (Requirement 2 & 5):
-    If candidate remains silent after the introduction finishes for 20 seconds, automatically
-    advance to Question 1 in the selected voice rather than repeating the introductory check-in loop.
-    DURING QUESTION TURNS:
-    If candidate remains silent for the 20-second threshold without speaking, prompt gently or
-    handle turn completion without fabricating answers.
+    Handles candidate 20-second inactivity timeout.
+    POST-INTRO: Automatically advances to Question 1 in the locked Voicebox profile.
+    DURING QUESTION TURNS: Marks the unanswered question with 0.0 score (no fake answer)
+    and automatically proceeds to the next question in the locked Voicebox profile.
     """
     with SESSION_LOCK:
-        if not LIVE_SESSION.get("active") or LIVE_SESSION.get("call_stage") in ("COMPLETED", "INTERVIEW_COMPLETED"):
-            return {"status": "inactive", **get_live_state()}
-        stage = LIVE_SESSION.get("call_stage", "")
-        voice_id = LIVE_SESSION["voice_profile_id"]
-        q_idx = LIVE_SESSION["current_question_idx"]
-        questions = LIVE_SESSION["questions"]
-        curr_q_id = questions[q_idx].get("id", q_idx + 1) if (0 <= q_idx < len(questions)) else (q_idx + 1)
-        LIVE_SESSION["candidate_silent_prompts_count"] = LIVE_SESSION.get("candidate_silent_prompts_count", 0) + 1
-        prompt_count = LIVE_SESSION["candidate_silent_prompts_count"]
+        is_inactive = not LIVE_SESSION.get("active") or LIVE_SESSION.get("call_stage") in ("COMPLETED", "INTERVIEW_COMPLETED")
+        if not is_inactive:
+            stage = LIVE_SESSION.get("call_stage", "")
+            voice_id = LIVE_SESSION.get("locked_voice_id") or LIVE_SESSION["voice_profile_id"]
+            q_idx = LIVE_SESSION["current_question_idx"]
+            questions = LIVE_SESSION["questions"]
+            curr_q_id = questions[q_idx].get("id", q_idx + 1) if (0 <= q_idx < len(questions)) else (q_idx + 1)
+            LIVE_SESSION["candidate_silent_prompts_count"] = LIVE_SESSION.get("candidate_silent_prompts_count", 0) + 1
+            prompt_count = LIVE_SESSION["candidate_silent_prompts_count"]
+    if is_inactive:
+        return {"status": "inactive", **get_live_state()}
 
     if stage in ("INTRODUCTION", "INTRODUCTION_PLAYING", "WAITING_FOR_READINESS", "INITIAL_GREETING"):
-        # Auto-advance to Question 1 when candidate does not respond within the 20s post-intro window
         log_interview_event(
             speaker="SYSTEM",
             event="Post-Intro Timeout Auto-Advance",
@@ -1652,8 +1852,6 @@ def handle_inactivity_timeout() -> Dict[str, Any]:
             questions=questions,
         )
     else:
-        # Scenario B (Task Requirement 4): Candidate does not answer the question within 20s.
-        # Mark the current question as Unanswered (score 0.0, no fabricated answer) and automatically proceed to next question!
         log_interview_event(
             speaker="SYSTEM",
             event="Question Inactivity Timeout",
@@ -1670,15 +1868,6 @@ def handle_inactivity_timeout() -> Dict[str, Any]:
             syna_currently_speaking=False,
             simulate_stt_failure=False,
         )
-        LIVE_SESSION["current_audio_b64"] = b64_audio
-        LIVE_SESSION["voice_error"] = err
-
-    return {
-        "status": "inactivity_prompt",
-        "inactivity_count": prompt_count,
-        "message": msg,
-        **get_live_state(),
-    }
 
 
 def process_candidate_speech_blob(
@@ -1725,46 +1914,55 @@ def process_candidate_speech_blob(
         }
 
     try:
+        early_dup_audio = False
+        early_inactive = False
         with SESSION_LOCK:
             if LIVE_SESSION["call_stage"] in ("COMPLETED", "INTERVIEW_COMPLETED") or LIVE_SESSION.get("finished", False):
-                return {"status": "inactive", **get_live_state()}
-            if not LIVE_SESSION["active"]:
-                LIVE_SESSION["active"] = True
+                early_inactive = True
+            else:
+                if not LIVE_SESSION["active"]:
+                    LIVE_SESSION["active"] = True
 
-            session_token = LIVE_SESSION.get("session_token", 0.0)
-            stage = LIVE_SESSION["call_stage"]
-            candidate_name = LIVE_SESSION["candidate_name"]
-            voice_id = LIVE_SESSION["voice_profile_id"]
-            q_idx = LIVE_SESSION["current_question_idx"]
-            questions = LIVE_SESSION["questions"]
-            recent_live_transcript = LIVE_SESSION.get("live_transcript", "")
-            current_interviewer_subtitles = (LIVE_SESSION.get("subtitles") or "").strip()
-            curr_q_item = questions[q_idx] if (0 <= q_idx < len(questions)) else {"id": q_idx + 1, "text": "Question"}
-            curr_q_id = curr_q_item.get("id", q_idx + 1)
-            curr_q_num = q_idx + 1
+                session_token = LIVE_SESSION.get("session_token", 0.0)
+                stage = LIVE_SESSION["call_stage"]
+                candidate_name = LIVE_SESSION["candidate_name"]
+                voice_id = LIVE_SESSION["voice_profile_id"]
+                q_idx = LIVE_SESSION["current_question_idx"]
+                questions = LIVE_SESSION["questions"]
+                recent_live_transcript = LIVE_SESSION.get("live_transcript", "")
+                current_interviewer_subtitles = (LIVE_SESSION.get("subtitles") or "").strip()
+                curr_q_item = questions[q_idx] if (0 <= q_idx < len(questions)) else {"id": q_idx + 1, "text": "Question"}
+                curr_q_id = curr_q_item.get("id", q_idx + 1)
+                curr_q_num = q_idx + 1
 
-            # Check for duplicate raw audio payload hash before running STT
-            audio_sha256 = ""
-            if audio_bytes and len(audio_bytes) > 500:
-                audio_sha256 = hashlib.sha256(audio_bytes).hexdigest()
-                if audio_sha256 in LIVE_SESSION.get("processed_audio_hashes", []):
-                    log_interview_event(
-                        speaker="SYSTEM",
-                        event="Duplicate Audio Prevented",
-                        content=f"Duplicate audio recording (sha256={audio_sha256[:10]}...) prevented for Q{curr_q_num} (ID={curr_q_id}).",
-                        status="RETRY",
-                        question_id=curr_q_id,
-                        question_number=curr_q_num,
-                        details={"audio_sha256": audio_sha256, "audio_size_bytes": len(audio_bytes)},
-                    )
-                    return {
-                        "status": "duplicate_answer_ignored",
-                        "message": "Duplicate audio payload ignored.",
-                        **get_live_state(),
-                    }
+                # Check for duplicate raw audio payload hash before running STT
+                audio_sha256 = ""
+                if audio_bytes and len(audio_bytes) > 500:
+                    audio_sha256 = hashlib.sha256(audio_bytes).hexdigest()
+                    if audio_sha256 in LIVE_SESSION.get("processed_audio_hashes", []):
+                        early_dup_audio = True
+                        log_interview_event(
+                            speaker="SYSTEM",
+                            event="Duplicate Audio Prevented",
+                            content=f"Duplicate audio recording (sha256={audio_sha256[:10]}...) prevented for Q{curr_q_num} (ID={curr_q_id}).",
+                            status="RETRY",
+                            question_id=curr_q_id,
+                            question_number=curr_q_num,
+                            details={"audio_sha256": audio_sha256, "audio_size_bytes": len(audio_bytes)},
+                        )
 
-            # Enter PROCESSING_AUDIO -> TRANSCRIBING_ANSWER
-            _transition_state_locked("PROCESSING_AUDIO", "PROCESSING_AUDIO", reason="Candidate audio payload received")
+                if not early_dup_audio:
+                    # Enter PROCESSING_AUDIO -> TRANSCRIBING_ANSWER
+                    _transition_state_locked("PROCESSING_AUDIO", "PROCESSING_AUDIO", reason="Candidate audio payload received")
+
+        if early_inactive:
+            return {"status": "inactive", **get_live_state()}
+        if early_dup_audio:
+            return {
+                "status": "duplicate_answer_ignored",
+                "message": "Duplicate audio payload ignored.",
+                **get_live_state(),
+            }
 
         audio_size_bytes = len(audio_bytes) if audio_bytes else 0
         if audio_size_bytes > 0 or speech_duration_ms > 0:
@@ -2019,8 +2217,11 @@ def process_candidate_speech_blob(
         )
 
         # Case A: Explicit exit / stop requested
+        interviewer_display = LIVE_SESSION.get("interviewer_name", get_voice_profile_name(voice_id))
         if intent == "STOP_INTERVIEW":
+            _append_conversation_turn("CANDIDATE", candidate_name, "End Request", transcript, question_number=curr_q_num)
             farewell = f"Thank you {candidate_name}. Concluding our interview session now and compiling your evaluation report."
+            _append_conversation_turn("INTERVIEWER", interviewer_display, "Closing", farewell, question_number=curr_q_num)
             with SESSION_LOCK:
                 LIVE_SESSION["audio_generating"] = True
                 LIVE_SESSION["subtitles"] = farewell
@@ -2038,13 +2239,16 @@ def process_candidate_speech_blob(
 
         # Case A2: Candidate asks for more thinking time
         if intent == "NEED_MORE_TIME":
+            _append_conversation_turn("CANDIDATE", candidate_name, "Thinking Time Request", transcript, question_number=curr_q_num)
             hold_msg = "Of course, take your time. Go ahead whenever you're ready with your answer."
+            _append_conversation_turn("INTERVIEWER", interviewer_display, f"Thinking Time Granted (Q{curr_q_num})", hold_msg, question_number=curr_q_num)
             with SESSION_LOCK:
                 LIVE_SESSION["audio_generating"] = True
                 LIVE_SESSION["current_audio_b64"] = ""
+                LIVE_SESSION["thinking_grace_ms"] = 20000  # Grant +20s thinking window (40s total)
                 LIVE_SESSION["subtitles"] = hold_msg
                 LIVE_SESSION["active_speaker"] = "syna"
-                _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason=f"Reassuring candidate on Q{curr_q_num}")
+                _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason=f"Granting extra thinking time on Q{curr_q_num}")
             b64_audio, err = _synthesize_interviewer_audio(hold_msg, voice_id, event_context=f"More Time Q{curr_q_num}")
             with SESSION_LOCK:
                 LIVE_SESSION["audio_generating"] = False
@@ -2052,9 +2256,113 @@ def process_candidate_speech_blob(
                 LIVE_SESSION["voice_error"] = err
             return {"status": "waiting_for_candidate", "message": hold_msg, "transcript": transcript, **get_live_state()}
 
+        # Case A3: Candidate asks to skip / says "I don't know" OR 20s inactivity timeout occurred
+        if intent in ("SKIP_QUESTION", "UNANSWERED_TIMEOUT"):
+            if curr_q_id not in LIVE_SESSION.get("answered_question_ids", []):
+                with SESSION_LOCK:
+                    _transition_state_locked(
+                        "SKIPPING_QUESTION",
+                        "SKIPPING_QUESTION",
+                        reason=f"Skipping Q{curr_q_num} ({intent})",
+                    )
+                    LIVE_SESSION["answered_question_ids"].append(curr_q_id)
+                    LIVE_SESSION["thinking_grace_ms"] = 0
+                    LIVE_SESSION["candidate_silent_prompts_count"] = 0
+                    meta = dict(LIVE_SESSION.get("plan_metadata", {}) or {})
+                    q_obj = QuestionItem(
+                        id=curr_q_id,
+                        category=curr_q_item.get("category", "General"),
+                        interview_type=meta.get("interview_type", "Behavioral (STAR Method)"),
+                        difficulty=curr_q_item.get("difficulty", "Standard"),
+                        question_text=curr_q_item.get("text", ""),
+                        target_competencies=curr_q_item.get("target_competencies", []),
+                        expected_concepts=curr_q_item.get("expected_concepts", []),
+                    )
+                    skip_eval = evaluate_universal_answer(
+                        question=q_obj,
+                        candidate_answer="(Skipped - No answer provided)" if intent == "SKIP_QUESTION" else "[Unanswered - 20s silence threshold]",
+                        industry=meta.get("industry", "Artificial Intelligence, Software & IT"),
+                        target_role=meta.get("role", "Software Engineer"),
+                        interview_type=meta.get("interview_type", "Behavioral (STAR Method)"),
+                        duration_sec=0.0,
+                    )
+                    recorded_ans = transcript if intent == "SKIP_QUESTION" else "[Unanswered - No response within 20s]"
+                    LIVE_SESSION["session_records"].append({
+                        "question": dict(curr_q_item),
+                        "candidate_answer": recorded_ans,
+                        "duration_seconds": 0.0,
+                        "evaluation": skip_eval,
+                        "follow_up_question": None,
+                        "follow_up_answer": None,
+                    })
+                _append_conversation_turn(
+                    "CANDIDATE",
+                    candidate_name,
+                    "Skipped Question" if intent == "SKIP_QUESTION" else "No Response (20s Silence)",
+                    recorded_ans,
+                    question_number=curr_q_num,
+                )
+                next_idx = q_idx + 1
+                if next_idx >= len(questions):
+                    closing_msg = (
+                        f"No problem, {candidate_name}. That concludes our questions for this session. "
+                        f"I'll now prepare your interview report."
+                    )
+                    _append_conversation_turn("INTERVIEWER", interviewer_display, "Closing", closing_msg, question_number=curr_q_num)
+                    with SESSION_LOCK:
+                        LIVE_SESSION["audio_generating"] = True
+                        LIVE_SESSION["current_audio_b64"] = ""
+                        _transition_state_locked("COMPLETED", "INTERVIEW_COMPLETED", reason="Completed after skip/timeout on final question")
+                        LIVE_SESSION["subtitles"] = closing_msg
+                        LIVE_SESSION["active_speaker"] = "syna"
+                    b64_audio, err = _synthesize_interviewer_audio(closing_msg, voice_id, event_context="Closing After Skip")
+                    with SESSION_LOCK:
+                        LIVE_SESSION["audio_generating"] = False
+                        LIVE_SESSION["current_audio_b64"] = b64_audio
+                        LIVE_SESSION["closing_audio_b64"] = b64_audio
+                        LIVE_SESSION["voice_error"] = err
+                        LIVE_SESSION["exit_requested"] = True
+                        LIVE_SESSION["finished"] = True
+                    return {"status": "finished", "transcript": recorded_ans, **get_live_state()}
+
+                next_q_item = questions[next_idx]
+                next_q_id = next_q_item.get("id", next_idx + 1)
+                next_q_num = next_idx + 1
+                next_q_text = next_q_item.get("text", "")
+                ack_prefix = (
+                    "No problem. Let's move on to the next question."
+                    if intent == "SKIP_QUESTION"
+                    else "Let's move on to the next question."
+                )
+                spoken_next = f"{ack_prefix} {next_q_text}"
+                questions[next_idx]["text"] = spoken_next
+                _append_conversation_turn("INTERVIEWER", interviewer_display, f"Question {next_q_num}", spoken_next, question_number=next_q_num)
+                with SESSION_LOCK:
+                    _transition_state_locked("GENERATING_NEXT_QUESTION", "GENERATING_NEXT_QUESTION", reason=f"Advancing after skip/silence to Q{next_q_num}")
+                    LIVE_SESSION["current_question_idx"] = next_idx
+                    LIVE_SESSION["current_audio_b64"] = ""
+                    LIVE_SESSION["live_transcript"] = ""
+                    LIVE_SESSION["subtitles"] = spoken_next
+                    LIVE_SESSION["active_speaker"] = "syna"
+                    _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason=f"Asking Q{next_q_num} after skip/silence")
+                b64_audio, err = _synthesize_interviewer_audio(spoken_next, voice_id, event_context=f"Question {next_q_num} (Post-Skip)")
+                with SESSION_LOCK:
+                    LIVE_SESSION["audio_generating"] = False
+                    LIVE_SESSION["current_audio_b64"] = b64_audio
+                    LIVE_SESSION["voice_error"] = err
+                return {
+                    "status": "next_question_asked",
+                    "question_index": next_idx,
+                    "question_id": next_q_id,
+                    "transcript": recorded_ans,
+                    "voice_error": err,
+                    **get_live_state(),
+                }
+
         # Case C1: Candidate requests question CLARIFICATION (Section 4)
         # Do NOT treat as answer, do NOT increment current_question_idx, keep same question_id!
         if intent == "CLARIFICATION_REQUESTED":
+            _append_conversation_turn("CANDIDATE", candidate_name, f"Clarification Question (Q{curr_q_num})", transcript, question_number=curr_q_num)
             with SESSION_LOCK:
                 clar_counts = LIVE_SESSION.setdefault("question_clarification_counts", {})
                 c_count = int(clar_counts.get(str(curr_q_id), 0)) + 1
@@ -2077,6 +2385,7 @@ def process_candidate_speech_blob(
                 clarification_count=c_count,
             )
             clar_gen_ms = round((time.perf_counter() - t_clar) * 1000.0, 2)
+            _append_conversation_turn("INTERVIEWER", interviewer_display, f"Clarification (Q{curr_q_num})", clarify_spoken, question_number=curr_q_num)
 
             log_interview_event(
                 speaker="SYNA",
@@ -2123,11 +2432,13 @@ def process_candidate_speech_blob(
 
         # Case C2: Candidate requests question REPETITION
         if intent == "REPEAT_REQUESTED":
-            repeat_msg = f"Of course. Here is the question again: {curr_q_item.get('text', '')}"
+            _append_conversation_turn("CANDIDATE", candidate_name, f"Repeat Request (Q{curr_q_num})", transcript, question_number=curr_q_num)
+            repeat_msg = f"Of course. Let me repeat the question. {curr_q_item.get('text', '')}"
+            _append_conversation_turn("INTERVIEWER", interviewer_display, f"Repeated Question {curr_q_num}", repeat_msg, question_number=curr_q_num)
             with SESSION_LOCK:
                 _transition_state_locked(
-                    "REPEAT_REQUESTED",
-                    "REPEAT_REQUESTED",
+                    "REPEATING_QUESTION",
+                    "REPEATING_QUESTION",
                     reason=f"Candidate asked to repeat Q{curr_q_num} (ID={curr_q_id})",
                 )
                 LIVE_SESSION["audio_generating"] = True
@@ -2211,8 +2522,10 @@ def process_candidate_speech_blob(
 
         # Rule 2: Prevent the exact same question answer or audio from being submitted twice
         submission_sig = f"{q_idx}:{curr_q_id}:{transcript.strip().lower()}"
+        dup_sub = False
         with SESSION_LOCK:
             if submission_sig == LIVE_SESSION.get("last_submission_hash") or curr_q_id in LIVE_SESSION.get("answered_question_ids", []):
+                dup_sub = True
                 log_interview_event(
                     speaker="SYSTEM",
                     event="Duplicate Answer Prevented",
@@ -2221,18 +2534,23 @@ def process_candidate_speech_blob(
                     question_id=curr_q_id,
                     question_number=curr_q_num,
                 )
-                return {
-                    "status": "duplicate_answer_ignored",
-                    "message": f"Answer for Question {curr_q_id} was already recorded.",
-                    **get_live_state(),
-                }
-            LIVE_SESSION["last_submission_hash"] = submission_sig
-            LIVE_SESSION["answered_question_ids"].append(curr_q_id)
-            if audio_sha256:
-                LIVE_SESSION.setdefault("processed_audio_hashes", []).append(audio_sha256)
-            LIVE_SESSION["live_transcript"] = transcript
-            LIVE_SESSION["last_turn_timestamp"] = time.time()
-            LIVE_SESSION["candidate_silent_prompts_count"] = 0
+            else:
+                LIVE_SESSION["last_submission_hash"] = submission_sig
+                LIVE_SESSION["answered_question_ids"].append(curr_q_id)
+                if audio_sha256:
+                    LIVE_SESSION.setdefault("processed_audio_hashes", []).append(audio_sha256)
+                LIVE_SESSION["live_transcript"] = transcript
+                LIVE_SESSION["last_turn_timestamp"] = time.time()
+                LIVE_SESSION["candidate_silent_prompts_count"] = 0
+                LIVE_SESSION["thinking_grace_ms"] = 0
+        if dup_sub:
+            return {
+                "status": "duplicate_answer_ignored",
+                "message": f"Answer for Question {curr_q_id} was already recorded.",
+                **get_live_state(),
+            }
+
+        _append_conversation_turn("CANDIDATE", candidate_name, f"Answer (Q{curr_q_num})", transcript, question_number=curr_q_num)
 
         log_interview_event(
             speaker="SYSTEM",
@@ -2334,6 +2652,7 @@ def process_candidate_speech_blob(
                 f"Thank you so much, {candidate_name}. You have completed all questions in this session! "
                 f"I will now compile your comprehensive interview performance report."
             )
+            _append_conversation_turn("INTERVIEWER", interviewer_display, "Closing", closing_msg, question_number=curr_q_num)
             log_interview_event(
                 speaker="SYSTEM",
                 event="Question Advancement",
@@ -2423,13 +2742,22 @@ def process_candidate_speech_blob(
         # Stage C: ASKING_QUESTION (Strictly using locked Voicebox profile)
         # -------------------------------------------------------------
         questions[next_idx]["text"] = contextual_turn
+        stale_cb = False
         with SESSION_LOCK:
-            LIVE_SESSION["current_question_idx"] = next_idx
-            LIVE_SESSION["current_audio_b64"] = ""
-            LIVE_SESSION["live_transcript"] = ""
-            _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason=f"Playing Q{next_q_num} (ID={next_q_id})")
-            LIVE_SESSION["subtitles"] = contextual_turn
-            LIVE_SESSION["active_speaker"] = "syna"
+            if LIVE_SESSION.get("session_token") != session_token or LIVE_SESSION.get("call_stage") in ("COMPLETED", "INTERVIEW_COMPLETED"):
+                stale_cb = True
+            else:
+                LIVE_SESSION["current_question_idx"] = next_idx
+                LIVE_SESSION["current_audio_b64"] = ""
+                LIVE_SESSION["live_transcript"] = ""
+                LIVE_SESSION["thinking_grace_ms"] = 0
+                _transition_state_locked("ASKING_QUESTION", "ASKING_QUESTION", reason=f"Playing Q{next_q_num} (ID={next_q_id})")
+                LIVE_SESSION["subtitles"] = contextual_turn
+                LIVE_SESSION["active_speaker"] = "syna"
+        if stale_cb:
+            return {"status": "stale_callback_ignored", **get_live_state()}
+
+        _append_conversation_turn("INTERVIEWER", interviewer_display, f"Question {next_q_num}", contextual_turn, question_number=next_q_num)
 
         b64_audio, err = _synthesize_interviewer_audio(contextual_turn, voice_id, event_context=f"Question {next_q_num}")
         with SESSION_LOCK:
@@ -2734,11 +3062,11 @@ class InterviewBridgeHTTPHandler(BaseHTTPRequestHandler):
                             LIVE_SESSION["current_audio_b64"] = ""
                         elif speaker == "waiting_for_silence":
                             if LIVE_SESSION.get("call_stage") in ("RECORDING_ANSWER", "RECORDING", "LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE"):
-                                _transition_state_locked("WAITING_FOR_SILENCE", "WAITING_FOR_SILENCE", reason="Candidate paused speaking; 20s silence grace timer active")
+                                _transition_state_locked("WAITING_FOR_SILENCE", "WAITING_FOR_SILENCE", reason="Candidate paused speaking; end-of-answer silence timer active")
                             LIVE_SESSION["active_speaker"] = "candidate"
-                        elif speaker == "candidate":
+                        elif speaker in ("candidate", "CANDIDATE_SPEAKING"):
                             if LIVE_SESSION.get("call_stage") in ("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", "ASKING_QUESTION", "WAITING_FOR_SILENCE"):
-                                _transition_state_locked("RECORDING_ANSWER", "RECORDING_ANSWER", reason="Candidate speech detected by VAD (silence timer reset)")
+                                _transition_state_locked("RECORDING_ANSWER", "CANDIDATE_SPEAKING", reason="Candidate speech detected by VAD (silence timer reset)")
                                 log_interview_event(
                                     speaker="CANDIDATE",
                                     event="Speech Detected",

@@ -155,8 +155,8 @@ st.markdown(
             margin: 0 auto !important;
         }}
 
-        /* Prevent unnecessary scrolling during an active interview */
-        {'body, [data-testid="stAppViewContainer"] { overflow-y: hidden !important; }' if is_active_interview else ''}
+        /* Allow natural scrolling when conversation history & activity log expand during active interview */
+        {'[data-testid="stAppViewContainer"] { overflow-y: auto !important; }' if is_active_interview else ''}
 
         /* Studio Cards */
         .huru-card {{
@@ -962,21 +962,6 @@ if st.session_state.interview_state == InterviewState.SETUP:
                         interviewer_name=selected_voice_name,
                         blocking_greeting=False,
                     )
-                    try:
-                        import requests as _req
-                        _req.post(
-                            "http://127.0.0.1:8765/init_session",
-                            json={
-                                "candidate_name": cand_name_clean,
-                                "questions": bridge_questions,
-                                "plan_metadata": plan_meta,
-                                "voice_profile_id": selected_voice_id,
-                                "interviewer_name": selected_voice_name,
-                            },
-                            timeout=1.5,
-                        )
-                    except Exception:
-                        pass
 
                 st.session_state.interview_state = InterviewState.ASKING_QUESTION
                 st.rerun()

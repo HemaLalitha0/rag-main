@@ -564,37 +564,17 @@ def render_interview_stage(
             ⚠️ <span id="voice-error-text">Selected Voicebox profile could not be loaded.</span>
         </div>
 
-        <!-- 2. QUESTION AREA (Prominent Current Interview Question Card) -->
-        <div style="background: linear-gradient(90deg, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.88) 100%); border: 1px solid rgba(99, 102, 241, 0.32); border-left: 4px solid #6366F1; border-radius: 14px; padding: 13px 18px; display: flex; flex-direction: column; gap: 5px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <span id="question-badge-pill" style="font-family: 'JetBrains Mono', monospace; font-size: 0.71rem; font-weight: 700; color: #A5B4FC; background: rgba(99, 102, 241, 0.18); padding: 2px 9px; border-radius: 6px; letter-spacing: 0.05em;">
-                        QUESTION {q_num_str}
-                    </span>
-                    <span id="stage-question-context" style="font-size: 0.75rem; font-weight: 600; color: #94A3B8;">
-                        {escaped_category}
-                    </span>
-                </div>
-                <span id="turn-guidance-label" style="font-size: 0.74rem; color: #94A3B8; font-weight: 500;">
-                    {status_text or f'Hands-Free Turn Detection Active'}
-                </span>
-            </div>
-            <div id="stage-current-prompt" style="font-size: 1.06rem; font-weight: 600; color: #F8FAFC; line-height: 1.45; letter-spacing: -0.01em;">
-                {escaped_question if escaped_question else f"{escaped_interviewer} is preparing your interview question..."}
-            </div>
-        </div>
-
-        <!-- 3. MAIN INTERVIEW AREA: Two Large, Balanced Participant Panels -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: {height}px;">
+        <!-- 2. PARTICIPANT STUDIO STAGE: AI Interviewer & Candidate -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: {min(height, 280)}px;">
 
             <!-- LEFT PANEL: AI INTERVIEWER -->
-            <div id="syna-panel" style="background: radial-gradient(circle at 50% 35%, #1E293B 0%, #0F172A 78%); border-radius: 16px; height: {height}px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: {interviewer_glow}; border: 3px solid {interviewer_border}; transition: all 0.25s ease; overflow: hidden; padding: 18px;">
+            <div id="syna-panel" style="background: radial-gradient(circle at 50% 35%, #1E293B 0%, #0F172A 78%); border-radius: 16px; height: {min(height, 280)}px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: {interviewer_glow}; border: 3px solid {interviewer_border}; transition: all 0.25s ease; overflow: hidden; padding: 16px;">
 
                 <!-- Top-left Role Tag -->
                 <div style="position: absolute; top: 14px; left: 16px; display: flex; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); padding: 5px 11px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.18);">
                     <span id="syna-status-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #6366F1;"></span>
                     <span style="font-size: 0.78rem; font-weight: 700; color: #F8FAFC;">{escaped_interviewer}</span>
-                    <span style="font-size: 0.7rem; color: #94A3B8; font-weight: 500;">AI Interviewer</span>
+                    <span style="font-size: 0.7rem; color: #94A3B8; font-weight: 500;">Interviewer</span>
                 </div>
 
                 <!-- Top-right Speaking / Silent Indicator + Equalizer -->
@@ -613,31 +593,26 @@ def render_interview_stage(
                 </div>
 
                 <!-- Executive Vector Portrait + Speaking Aura -->
-                <div style="position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
-                    <div id="syna-ripple" style="position: absolute; width: 138px; height: 138px; border-radius: 50%; border: 2.5px solid #6366F1; opacity: {'0.85' if active_speaker == 'interviewer' else '0'}; animation: {'rippleWave 1.6s infinite' if active_speaker == 'interviewer' else 'none'}; pointer-events: none;"></div>
-                    <div id="syna-ripple-2" style="position: absolute; width: 118px; height: 118px; border-radius: 50%; background: radial-gradient(circle, rgba(99,102,241,0.35) 0%, rgba(99,102,241,0) 70%); opacity: {'1' if active_speaker == 'interviewer' else '0.18'}; transition: opacity 0.25s ease; pointer-events: none;"></div>
-                    <div style="width: 98px; height: 98px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 28px rgba(0,0,0,0.45); position: relative; z-index: 2;">
+                <div style="position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;">
+                    <div id="syna-ripple" style="position: absolute; width: 124px; height: 124px; border-radius: 50%; border: 2.5px solid #6366F1; opacity: {'0.85' if active_speaker == 'interviewer' else '0'}; animation: {'rippleWave 1.6s infinite' if active_speaker == 'interviewer' else 'none'}; pointer-events: none;"></div>
+                    <div id="syna-ripple-2" style="position: absolute; width: 106px; height: 106px; border-radius: 50%; background: radial-gradient(circle, rgba(99,102,241,0.35) 0%, rgba(99,102,241,0) 70%); opacity: {'1' if active_speaker == 'interviewer' else '0.18'}; transition: opacity 0.25s ease; pointer-events: none;"></div>
+                    <div style="width: 88px; height: 88px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 28px rgba(0,0,0,0.45); position: relative; z-index: 2;">
                         {interviewer_svg}
                     </div>
                 </div>
 
                 <!-- Interviewer Name & Title -->
-                <div style="font-weight: 700; font-size: 1.02rem; color: #F8FAFC; z-index: 2; letter-spacing: -0.01em;">
+                <div style="font-weight: 700; font-size: 1.0rem; color: #F8FAFC; z-index: 2; letter-spacing: -0.01em;">
                     {escaped_interviewer}
                 </div>
-                <div style="font-size: 0.75rem; color: #94A3B8; z-index: 2; margin-top: 2px;">
+                <div style="font-size: 0.74rem; color: #94A3B8; z-index: 2; margin-top: 2px;">
                     Lead Hiring Panelist
                 </div>
 
-                <!-- Interviewer Live Speech Subtitle Overlay -->
-                <div style="position: absolute; bottom: 12px; left: 14px; right: 14px; background: rgba(9, 13, 22, 0.85); backdrop-filter: blur(8px); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                    <div id="interviewer-live-caption" style="font-size: 0.8rem; color: #E2E8F0; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: 1;">
-                        {escaped_question if active_speaker == "interviewer" and escaped_question else f"🔇 Silent — Listening to {escaped_candidate}..."}
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                        <span id="vol-icon" onclick="toggleMuteAudio()" style="cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #A5B4FC;" title="Mute / Unmute Interviewer Audio">🔊 Vol</span>
-                        <input id="syna-vol-slider" type="range" min="0" max="100" value="95" oninput="updateAudioVolume(this.value)" style="width: 58px; accent-color: #6366F1; cursor: pointer; height: 4px;" title="Interviewer Volume">
-                    </div>
+                <!-- Compact Volume Control Pill (Subtitles live cleanly in the central INTERVIEWER conversation section below) -->
+                <div style="position: absolute; bottom: 12px; right: 14px; background: rgba(9, 13, 22, 0.85); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 999px; padding: 5px 12px; display: flex; align-items: center; gap: 6px;">
+                    <span id="vol-icon" onclick="toggleMuteAudio()" style="cursor: pointer; font-size: 0.75rem; font-weight: 700; color: #A5B4FC;" title="Mute / Unmute Interviewer Audio">🔊 Vol</span>
+                    <input id="syna-vol-slider" type="range" min="0" max="100" value="95" oninput="updateAudioVolume(this.value)" style="width: 64px; accent-color: #6366F1; cursor: pointer; height: 4px;" title="Interviewer Volume">
                 </div>
 
                 <audio id="syna-direct-audio" preload="auto" style="display:none;">
@@ -646,21 +621,21 @@ def render_interview_stage(
             </div>
 
             <!-- RIGHT PANEL: CANDIDATE -->
-            <div id="candidate-panel" style="background: radial-gradient(circle at 50% 35%, #1E293B 0%, #0F172A 78%); border-radius: 16px; height: {height}px; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: {candidate_glow}; border: 3px solid {candidate_border}; transition: all 0.25s ease;">
+            <div id="candidate-panel" style="background: radial-gradient(circle at 50% 35%, #1E293B 0%, #0F172A 78%); border-radius: 16px; height: {min(height, 280)}px; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: {candidate_glow}; border: 3px solid {candidate_border}; transition: all 0.25s ease;">
 
                 <!-- Live Camera Stream -->
                 <video id="stage-webcam" autoplay playsinline muted style="width: 100%; height: 100%; object-fit: cover; display: {'block' if enable_camera else 'none'}; transform: scaleX(-1);"></video>
 
                 <!-- Professional Studio Silhouette Fallback when Camera is Off -->
-                <div id="stage-cam-fallback" style="display: {'none' if enable_camera else 'flex'}; flex-direction: column; align-items: center; justify-content: center; height: 100%; width: 100%; padding: 18px; text-align: center;">
-                    <div style="position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
-                        <div id="candidate-ripple" style="position: absolute; width: 138px; height: 138px; border-radius: 50%; border: 2.5px solid #10B981; opacity: {'0.85' if active_speaker == 'candidate' else '0'}; animation: {'rippleWave 1.5s infinite' if active_speaker == 'candidate' else 'none'}; pointer-events: none;"></div>
-                        <div style="width: 98px; height: 98px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 28px rgba(0,0,0,0.45);">
+                <div id="stage-cam-fallback" style="display: {'none' if enable_camera else 'flex'}; flex-direction: column; align-items: center; justify-content: center; height: 100%; width: 100%; padding: 16px; text-align: center;">
+                    <div style="position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;">
+                        <div id="candidate-ripple" style="position: absolute; width: 124px; height: 124px; border-radius: 50%; border: 2.5px solid #10B981; opacity: {'0.85' if active_speaker == 'candidate' else '0'}; animation: {'rippleWave 1.5s infinite' if active_speaker == 'candidate' else 'none'}; pointer-events: none;"></div>
+                        <div style="width: 88px; height: 88px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 28px rgba(0,0,0,0.45);">
                             {candidate_svg}
                         </div>
                     </div>
-                    <div style="font-weight: 700; font-size: 1.02rem; color: #F8FAFC;">{escaped_candidate}</div>
-                    <div id="cam-sub-status" style="font-size: 0.75rem; color: #94A3B8; margin-top: 2px;">Studio Audio Feed Active</div>
+                    <div style="font-weight: 700; font-size: 1.0rem; color: #F8FAFC;">{escaped_candidate}</div>
+                    <div id="cam-sub-status" style="font-size: 0.74rem; color: #94A3B8; margin-top: 2px;">Studio Audio Feed Active</div>
                 </div>
 
                 <!-- Top-left Candidate Tag -->
@@ -675,12 +650,10 @@ def render_interview_stage(
                     {candidate_badge_text}
                 </div>
 
-                <!-- Bottom Live Audio Waveform & Subtitle Overlay inside Candidate Panel -->
-                <div style="position: absolute; bottom: 12px; left: 14px; right: 14px; background: rgba(9, 13, 22, 0.85); backdrop-filter: blur(8px); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-                    <div id="candidate-live-caption" style="font-size: 0.8rem; color: #E2E8F0; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: 1;">
-                        {escaped_transcription if escaped_transcription else f"🔇 Silent — Listening to {escaped_interviewer}..."}
-                    </div>
-                    <div id="cand-vad-level-bar" style="display: flex; align-items: flex-end; gap: 2.5px; height: 18px; flex-shrink: 0;">
+                <!-- Bottom Live Audio Waveform Meter inside Candidate Panel (Transcripts live cleanly in the central CANDIDATE conversation section below) -->
+                <div style="position: absolute; bottom: 12px; right: 14px; background: rgba(9, 13, 22, 0.85); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 999px; padding: 6px 12px; display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.68rem; font-weight: 700; color: #94A3B8; letter-spacing: 0.04em;">MIC LEVEL</span>
+                    <div id="cand-vad-level-bar" style="display: flex; align-items: flex-end; gap: 2.5px; height: 16px; flex-shrink: 0;">
                         <span class="cand-wave-bar" style="width:3px; height:4px; background:#10B981; border-radius:99px; transition:height 0.08s ease;"></span>
                         <span class="cand-wave-bar" style="width:3px; height:6px; background:#10B981; border-radius:99px; transition:height 0.08s ease;"></span>
                         <span class="cand-wave-bar" style="width:3px; height:5px; background:#10B981; border-radius:99px; transition:height 0.08s ease;"></span>
@@ -695,22 +668,61 @@ def render_interview_stage(
 
         </div>
 
-        <!-- 4. UNIFIED REAL-TIME SUBTITLES BAR (Shows Active Speaker & Exact Words Being Spoken) -->
-        <div id="unified-subtitle-bar" style="background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; transition: all 0.25s ease;">
-            <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
-                <span id="live-subtitle-speaker-tag" style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 700; color: #C7D2FE; background: rgba(99, 102, 241, 0.22); border: 1px solid rgba(99, 102, 241, 0.45); padding: 4px 10px; border-radius: 6px; letter-spacing: 0.03em; flex-shrink: 0;">
-                    🎙️ {escaped_interviewer} (SPEAKING)
-                </span>
-                <div id="candidate-transcript-text" style="font-size: 0.92rem; font-weight: 500; color: #F8FAFC; line-height: 1.45; overflow-wrap: anywhere;">
-                    {escaped_question if escaped_question else "Connecting live subtitles..."}
+        <!-- 3. CENTRAL INTERVIEW CONVERSATION AREA (ONLY TWO SECTIONS: INTERVIEWER & CANDIDATE + CHRONOLOGICAL FEED) -->
+        <div id="central-conversation-area" style="background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(99, 102, 241, 0.28); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;">
+
+            <!-- Two Dedicated Live Conversation Sections -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+
+                <!-- SECTION 1: INTERVIEWER -->
+                <div style="background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(99, 102, 241, 0.35); border-left: 4px solid #6366F1; border-radius: 12px; padding: 12px 15px; display: flex; flex-direction: column; gap: 6px; min-height: 112px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #E0E7FF; background: rgba(99, 102, 241, 0.28); padding: 2px 8px; border-radius: 6px;">INTERVIEWER</span>
+                            <span style="font-size: 0.85rem; font-weight: 700; color: #F8FAFC;">{escaped_interviewer}</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span id="question-badge-pill" style="font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; font-weight: 700; color: #A5B4FC; background: rgba(99, 102, 241, 0.18); padding: 2px 7px; border-radius: 5px;">QUESTION {q_num_str}</span>
+                            <span id="stage-question-context" style="font-size: 0.71rem; font-weight: 600; color: #94A3B8;">{escaped_category}</span>
+                        </div>
+                    </div>
+                    <div id="interviewer-subtitle-display" style="font-size: 0.96rem; font-weight: 500; color: #F8FAFC; line-height: 1.5; overflow-wrap: anywhere;">
+                        {escaped_question if escaped_question else f"{escaped_interviewer} is preparing your interview question..."}
+                    </div>
                 </div>
+
+                <!-- SECTION 2: CANDIDATE -->
+                <div style="background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(16, 185, 129, 0.32); border-left: 4px solid #10B981; border-radius: 12px; padding: 12px 15px; display: flex; flex-direction: column; gap: 6px; min-height: 112px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #D1FAE5; background: rgba(16, 185, 129, 0.24); padding: 2px 8px; border-radius: 6px;">CANDIDATE</span>
+                            <span style="font-size: 0.85rem; font-weight: 700; color: #F8FAFC;">{escaped_candidate}</span>
+                        </div>
+                        <span id="candidate-turn-status" style="font-size: 0.72rem; font-weight: 600; color: #6EE7B7;">
+                            Listening cleanly when your turn begins
+                        </span>
+                    </div>
+                    <div id="candidate-transcript-display" style="font-size: 0.96rem; font-weight: 500; color: #E2E8F0; line-height: 1.5; overflow-wrap: anywhere;">
+                        {escaped_transcription if escaped_transcription else "Speak naturally after the interviewer finishes speaking..."}
+                    </div>
+                </div>
+
             </div>
-            <div id="turn-state-chip" style="font-size: 0.74rem; font-weight: 600; color: #94A3B8; flex-shrink: 0;">
-                {escaped_candidate}: Silent (Listening)
+
+            <!-- Chronological Conversation Transcript -->
+            <div style="border-top: 1px solid rgba(148, 163, 184, 0.14); padding-top: 10px;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.69rem; font-weight: 700; color: #94A3B8; letter-spacing: 0.06em; margin-bottom: 6px;">
+                    CHRONOLOGICAL CONVERSATION TRANSCRIPT
+                </div>
+                <div id="chronological-conversation-feed" style="max-height: 165px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px;">
+                    <div style="font-size: 0.84rem; color: #E2E8F0; padding: 6px 10px; background: rgba(99, 102, 241, 0.12); border-left: 3px solid #6366F1; border-radius: 6px;">
+                        <strong style="color: #A5B4FC;">INTERVIEWER ({escaped_interviewer}):</strong> {escaped_question if escaped_question else "Connecting..."}
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- 5. LIVE INTERVIEW ACTIVITY LOG & AUDIO CAPTURE MONITORING PANEL -->
+        <!-- 4. LIVE INTERVIEW ACTIVITY LOG & AUDIO CAPTURE MONITORING PANEL -->
         <div id="live-activity-log-panel" style="background: rgba(9, 13, 24, 0.96); border: 1px solid rgba(99, 102, 241, 0.32); border-radius: 14px; overflow: hidden; box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65); font-family: 'Inter', sans-serif;">
             <!-- Header & Controls Toolbar -->
             <div style="background: linear-gradient(90deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%); border-bottom: 1px solid rgba(148, 163, 184, 0.16); padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
@@ -852,19 +864,16 @@ def render_interview_stage(
         let synaRipple2 = document.getElementById("syna-ripple-2");
         let synaEqBars = document.getElementById("syna-eq-bars");
         let synaBadge = document.getElementById("syna-badge");
-        let interviewerLiveCaption = document.getElementById("interviewer-live-caption");
+        let interviewerSubtitleDisplay = document.getElementById("interviewer-subtitle-display");
         let candidatePanel = document.getElementById("candidate-panel");
         let candidateRipple = document.getElementById("candidate-ripple");
         let candidateBadge = document.getElementById("candidate-badge");
         let vadIndicator = document.getElementById("vad-indicator");
         let connDot = document.getElementById("conn-dot");
         let connStatusText = document.getElementById("conn-status-text");
-        let transcriptBox = document.getElementById("candidate-transcript-text");
-        let subtitleBar = document.getElementById("unified-subtitle-bar");
-        let subtitleSpeakerTag = document.getElementById("live-subtitle-speaker-tag");
-        let candidateLiveCaption = document.getElementById("candidate-live-caption");
-        let turnStateChip = document.getElementById("turn-state-chip");
-        let stagePrompt = document.getElementById("stage-current-prompt");
+        let candidateTranscriptDisplay = document.getElementById("candidate-transcript-display");
+        let candidateTurnStatus = document.getElementById("candidate-turn-status");
+        let chronoFeedElem = document.getElementById("chronological-conversation-feed");
         let headerQuestionCounter = document.getElementById("header-question-counter");
         let headerQuestionBar = document.getElementById("header-question-bar");
         let questionBadgePill = document.getElementById("question-badge-pill");
@@ -895,9 +904,11 @@ def render_interview_stage(
         let pendingAudioB64 = "";
         let pendingAudioSubtitle = "";
         let currentInterviewerText = INITIAL_PROMPT_TEXT;
+        let lastCapturedCandidateText = "";
         let currentCallStage = "INITIAL_GREETING";
         let greetingDoneSent = false;
         let lastPromptText = "";
+        let lastRenderedTurnCount = -1;
         let speechRec = null;
         let liveInterimTranscript = "";
         let callTimerInterval = null;
@@ -907,12 +918,13 @@ def render_interview_stage(
         let ambientNoiseFloor = 14.0;
         let consecutiveSpeechFrames = 0;
         const SPEECH_DEBOUNCE_FRAMES = 5;     // ~80-90ms continuous harmonic voice energy required
-        let SILENCE_DURATION_MS = 20000;      // 20.0s continuous silence grace period after candidate stops speaking (configurable)
-        const READINESS_SILENCE_MS = 1800;    // 1.8s silence threshold for short readiness response ("Yes, I'm ready")
-        const MAX_READINESS_SPEECH_MS = 4800; // Auto-finalize readiness check after 4.8s even if background TV/fan noise continues
-        const THINKING_PAUSE_GRACE_MS = 650;  // Extra grace if candidate pauses mid-clause ("and", "because", etc.)
-        const MIN_SPEECH_MS = 950;            // Minimum ~1.0s of voiced speech
-        let MAX_INACTIVITY_WAIT_MS = 20000;   // 20s inactivity timeout when candidate has not started speaking
+        let SILENCE_DURATION_MS = 2400;       // 2.4s silence AFTER candidate stops speaking -> finalize answer automatically
+        const READINESS_SILENCE_MS = 1600;    // 1.6s silence threshold for short readiness response ("Yes, I'm ready")
+        const MAX_READINESS_SPEECH_MS = 4500; // Auto-finalize readiness check after 4.5s
+        const THINKING_PAUSE_GRACE_MS = 900;  // Extra grace if candidate pauses mid-clause ("and", "because", etc.)
+        const MIN_SPEECH_MS = 850;            // Minimum ~0.85s of voiced speech
+        let MAX_INACTIVITY_WAIT_MS = 20000;   // 20s inactivity timeout when candidate has NOT started speaking
+        let EXTRA_THINKING_GRACE_MS = 0;      // Extended thinking window when candidate says "Give me a moment"
         const ECHO_GUARD_COOLDOWN_MS = 450;   // Post-TTS acoustic echo guard cooldown after interviewer finishes speaking
         let isWaitingForSilenceStateNotified = false;
 
@@ -951,10 +963,10 @@ def render_interview_stage(
         function setVisualSpeakerState(speaker, activeText) {{
             if (isCallEnded) return;
             if (speaker === "interviewer") {{
-                // Highlight Interviewer Panel brightly & dim Candidate Panel as Silent
+                // Highlight Interviewer Panel & dim Candidate Panel
                 if (synaPanel) {{
                     synaPanel.style.borderColor = "#6366F1";
-                    synaPanel.style.boxShadow = "0 0 0 3px rgba(99, 102, 241, 0.45), 0 22px 50px -6px rgba(99, 102, 241, 0.7)";
+                    synaPanel.style.boxShadow = "0 0 0 3px rgba(99, 102, 241, 0.45), 0 18px 40px -8px rgba(99, 102, 241, 0.65)";
                     synaPanel.style.opacity = "1";
                     synaPanel.style.transform = "scale(1.008)";
                 }}
@@ -971,11 +983,11 @@ def render_interview_stage(
                     synaBadge.style.borderColor = "#818CF8";
                 }}
 
-                // Dim Candidate Panel -> Silent
+                // Dim Candidate Panel -> Listening
                 if (candidatePanel) {{
                     candidatePanel.style.borderColor = "rgba(148, 163, 184, 0.14)";
                     candidatePanel.style.boxShadow = "0 8px 20px -10px rgba(0,0,0,0.45)";
-                    candidatePanel.style.opacity = "0.62";
+                    candidatePanel.style.opacity = "0.72";
                     candidatePanel.style.transform = "scale(0.992)";
                 }}
                 if (candidateRipple) {{
@@ -983,41 +995,29 @@ def render_interview_stage(
                     candidateRipple.style.animation = "none";
                 }}
                 if (candidateBadge) {{
-                    candidateBadge.innerText = isMicOn ? "🔇 SILENT (LISTENING)" : "🔇 MIC MUTED";
+                    candidateBadge.innerText = isMicOn ? "🔇 LISTENING" : "🔇 MIC MUTED";
                     candidateBadge.style.background = "rgba(30, 41, 59, 0.85)";
                     candidateBadge.style.color = isMicOn ? "#94A3B8" : "#FCA5A5";
                     candidateBadge.style.borderColor = isMicOn ? "rgba(148, 163, 184, 0.2)" : "rgba(239, 68, 68, 0.4)";
                 }}
-                if (candidateLiveCaption) {{
-                    candidateLiveCaption.innerText = `🔇 Silent — Listening to ${{INTERVIEWER_NAME}}...`;
-                }}
 
-                // Update Unified Subtitles Bar for Interviewer
+                // Update Central INTERVIEWER section (never leak into CANDIDATE section)
                 let spoken = decodeHtmlEntities(activeText || currentInterviewerText || "");
-                if (interviewerLiveCaption && spoken) {{
-                    interviewerLiveCaption.innerText = spoken;
+                if (interviewerSubtitleDisplay && spoken) {{
+                    interviewerSubtitleDisplay.innerText = spoken;
                 }}
-                if (subtitleBar) {{
-                    subtitleBar.style.borderColor = "rgba(99, 102, 241, 0.5)";
-                }}
-                if (subtitleSpeakerTag) {{
-                    subtitleSpeakerTag.innerText = `🎙️ ${{INTERVIEWER_NAME}} (SPEAKING)`;
-                    subtitleSpeakerTag.style.color = "#E0E7FF";
-                    subtitleSpeakerTag.style.background = "rgba(99, 102, 241, 0.28)";
-                    subtitleSpeakerTag.style.borderColor = "#818CF8";
-                }}
-                if (transcriptBox && spoken) {{
-                    transcriptBox.innerText = spoken;
+                if (candidateTranscriptDisplay && lastCapturedCandidateText && !liveInterimTranscript) {{
+                    candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
                 }}
                 if (connStatusText) connStatusText.innerText = `${{INTERVIEWER_NAME}} Speaking`;
-                if (turnStateChip) turnStateChip.innerText = `${{CANDIDATE_NAME}}: Silent (Listening)`;
+                if (candidateTurnStatus) candidateTurnStatus.innerText = `${{INTERVIEWER_NAME}} speaking — mic paused`;
 
             }} else if (speaker === "candidate") {{
-                // Highlight Candidate Panel brightly & dim Interviewer Panel as Silent
+                // Dim Interviewer Panel while keeping current question visible in INTERVIEWER box
                 if (synaPanel) {{
                     synaPanel.style.borderColor = "rgba(148, 163, 184, 0.14)";
                     synaPanel.style.boxShadow = "0 8px 20px -10px rgba(0,0,0,0.45)";
-                    synaPanel.style.opacity = "0.62";
+                    synaPanel.style.opacity = "0.72";
                     synaPanel.style.transform = "scale(0.992)";
                 }}
                 if (synaRipple) {{
@@ -1027,19 +1027,16 @@ def render_interview_stage(
                 if (synaRipple2) synaRipple2.style.opacity = "0.18";
                 if (synaEqBars) synaEqBars.classList.remove("eq-active");
                 if (synaBadge) {{
-                    synaBadge.innerText = "🔇 SILENT (LISTENING)";
+                    synaBadge.innerText = "🔇 LISTENING";
                     synaBadge.style.background = "rgba(30, 41, 59, 0.85)";
                     synaBadge.style.color = "#94A3B8";
                     synaBadge.style.borderColor = "rgba(148, 163, 184, 0.2)";
-                }}
-                if (interviewerLiveCaption) {{
-                    interviewerLiveCaption.innerText = `🔇 Silent — Listening to ${{CANDIDATE_NAME}}...`;
                 }}
 
                 // Bright Highlight on Candidate Panel
                 if (candidatePanel) {{
                     candidatePanel.style.borderColor = "#10B981";
-                    candidatePanel.style.boxShadow = "0 0 0 3px rgba(16, 185, 129, 0.45), 0 22px 50px -6px rgba(16, 185, 129, 0.7)";
+                    candidatePanel.style.boxShadow = "0 0 0 3px rgba(16, 185, 129, 0.45), 0 18px 40px -8px rgba(16, 185, 129, 0.65)";
                     candidatePanel.style.opacity = "1";
                     candidatePanel.style.transform = "scale(1.008)";
                 }}
@@ -1054,22 +1051,12 @@ def render_interview_stage(
                     candidateBadge.style.borderColor = "#34D399";
                 }}
 
-                // Update Unified Subtitles Bar for Candidate
-                let candWords = activeText || liveInterimTranscript || "Speaking...";
-                if (candidateLiveCaption) candidateLiveCaption.innerText = candWords;
-                if (subtitleBar) {{
-                    subtitleBar.style.borderColor = "rgba(16, 185, 129, 0.55)";
-                }}
-                if (subtitleSpeakerTag) {{
-                    subtitleSpeakerTag.innerText = `🎙️ ${{CANDIDATE_NAME}} (SPEAKING)`;
-                    subtitleSpeakerTag.style.color = "#D1FAE5";
-                    subtitleSpeakerTag.style.background = "rgba(16, 185, 129, 0.28)";
-                    subtitleSpeakerTag.style.borderColor = "#34D399";
-                }}
-                if (transcriptBox) transcriptBox.innerText = candWords;
+                // Update Central CANDIDATE section ONLY with candidate's live speech
+                let candWords = decodeHtmlEntities(activeText || liveInterimTranscript || "Speaking...");
+                if (candidateTranscriptDisplay) candidateTranscriptDisplay.innerText = candWords;
                 if (connDot) connDot.style.background = "#10B981";
                 if (connStatusText) connStatusText.innerText = `${{CANDIDATE_NAME}} Speaking`;
-                if (turnStateChip) turnStateChip.innerText = `${{INTERVIEWER_NAME}}: Silent (Listening)`;
+                if (candidateTurnStatus) candidateTurnStatus.innerText = "Live transcription active — pause briefly when done";
 
             }} else if (speaker === "processing") {{
                 if (synaEqBars) synaEqBars.classList.remove("eq-active");
@@ -1089,14 +1076,17 @@ def render_interview_stage(
                     synaBadge.style.background = "rgba(99, 102, 241, 0.22)";
                     synaBadge.style.color = "#A5B4FC";
                 }}
+                if (lastCapturedCandidateText && candidateTranscriptDisplay) {{
+                    candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
+                }}
                 if (connStatusText) connStatusText.innerText = "Processing Answer...";
-                if (turnStateChip) turnStateChip.innerText = `${{INTERVIEWER_NAME}} is responding...`;
+                if (candidateTurnStatus) candidateTurnStatus.innerText = `${{INTERVIEWER_NAME}} is preparing the next response...`;
             }} else {{
                 // Waiting for candidate to speak
                 if (synaPanel) {{
                     synaPanel.style.borderColor = "rgba(148, 163, 184, 0.14)";
                     synaPanel.style.boxShadow = "0 10px 30px -10px rgba(0,0,0,0.5)";
-                    synaPanel.style.opacity = "0.82";
+                    synaPanel.style.opacity = "0.85";
                     synaPanel.style.transform = "scale(1)";
                 }}
                 if (synaRipple) {{
@@ -1106,12 +1096,13 @@ def render_interview_stage(
                 if (synaRipple2) synaRipple2.style.opacity = "0.2";
                 if (synaEqBars) synaEqBars.classList.remove("eq-active");
                 if (synaBadge) {{
-                    synaBadge.innerText = "🔇 SILENT (LISTENING)";
+                    synaBadge.innerText = "🔇 LISTENING";
                     synaBadge.style.background = "rgba(30, 41, 59, 0.85)";
                     synaBadge.style.color = "#94A3B8";
                 }}
-                if (interviewerLiveCaption) {{
-                    interviewerLiveCaption.innerText = `🔇 Silent — Waiting for ${{CANDIDATE_NAME}} to speak...`;
+                if (interviewerSubtitleDisplay && activeText) {{
+                    const cleanSub = decodeHtmlEntities(activeText);
+                    if (cleanSub) interviewerSubtitleDisplay.innerText = cleanSub;
                 }}
                 if (candidatePanel) {{
                     candidatePanel.style.borderColor = isMicOn ? "rgba(16, 185, 129, 0.45)" : "rgba(239, 68, 68, 0.4)";
@@ -1128,15 +1119,12 @@ def render_interview_stage(
                     candidateBadge.style.background = isMicOn ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)";
                     candidateBadge.style.color = isMicOn ? "#6EE7B7" : "#FCA5A5";
                 }}
-                if (subtitleSpeakerTag) {{
-                    subtitleSpeakerTag.innerText = isMicOn ? `🎤 ${{CANDIDATE_NAME}} (YOUR TURN)` : `🔇 ${{CANDIDATE_NAME}} (MIC MUTED)`;
-                    subtitleSpeakerTag.style.color = isMicOn ? "#6EE7B7" : "#FCA5A5";
-                    subtitleSpeakerTag.style.background = isMicOn ? "rgba(16, 185, 129, 0.16)" : "rgba(239, 68, 68, 0.16)";
-                    subtitleSpeakerTag.style.borderColor = isMicOn ? "rgba(16, 185, 129, 0.35)" : "rgba(239, 68, 68, 0.35)";
+                if (candidateTranscriptDisplay && lastCapturedCandidateText && !liveInterimTranscript) {{
+                    candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
                 }}
                 if (connDot) connDot.style.background = isMicOn ? "#10B981" : "#EF4444";
                 if (connStatusText) connStatusText.innerText = isMicOn ? "Connected • Mic Active" : "Mic Muted";
-                if (turnStateChip) turnStateChip.innerText = isMicOn ? `${{INTERVIEWER_NAME}}: Silent • Speak naturally` : "Unmute microphone to respond";
+                if (candidateTurnStatus) candidateTurnStatus.innerText = isMicOn ? "Your turn — speak naturally" : "Unmute microphone to respond";
             }}
         }}
 
@@ -1263,8 +1251,8 @@ def render_interview_stage(
             isCandidateSpeaking = false;
             waitingForCandidateSince = 0;
             if (cleanTranscript) {{
-                if (transcriptBox) transcriptBox.innerText = cleanTranscript;
-                if (candidateLiveCaption) candidateLiveCaption.innerText = cleanTranscript;
+                lastCapturedCandidateText = decodeHtmlEntities(cleanTranscript);
+                if (candidateTranscriptDisplay) candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
             }}
             setVisualSpeakerState("processing");
 
@@ -1304,8 +1292,8 @@ def render_interview_stage(
                         return;
                     }}
                     if (data.transcript) {{
-                        if (transcriptBox) transcriptBox.innerText = data.transcript;
-                        if (candidateLiveCaption) candidateLiveCaption.innerText = data.transcript;
+                        lastCapturedCandidateText = decodeHtmlEntities(data.transcript);
+                        if (candidateTranscriptDisplay) candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
                     }}
                     liveInterimTranscript = "";
                     applyServerState(data, true);
@@ -1318,7 +1306,8 @@ def render_interview_stage(
                 isSubmittingAudio = false;
                 liveInterimTranscript = "";
                 lastTotalSpeechDurationMs = 0;
-                if (!isSynaSpeaking && !isCallEnded) {{
+                const isCompletedStage = (currentCallStage === "COMPLETED" || currentCallStage === "INTERVIEW_COMPLETED");
+                if (!isSynaSpeaking && !isCallEnded && !isCompletedStage) {{
                     setVisualSpeakerState("waiting");
                     if (isMicOn && speechRec) {{
                         try {{ speechRec.start(); }} catch (e) {{}}
@@ -1337,6 +1326,11 @@ def render_interview_stage(
             const wordList = capturedWords.split(/\\s+/).filter(w => /[a-zA-Z0-9]/.test(w));
             isCandidateSpeaking = false;
 
+            // Stop speech recognition cleanly before submitting so interim events don't leak into the next turn
+            if (speechRec) {{
+                try {{ speechRec.stop(); }} catch (e) {{}}
+            }}
+
             // Reject noise bursts / clicks that are shorter than MIN_SPEECH_MS with fewer than 1 word
             if (totalSpeech < MIN_SPEECH_MS && wordList.length < 1) {{
                 if (mediaRecorder && mediaRecorder.state === "recording") {{
@@ -1350,6 +1344,11 @@ def render_interview_stage(
                 waitingForCandidateSince = Date.now();
                 setVisualSpeakerState("waiting");
                 return;
+            }}
+
+            if (capturedWords && candidateTranscriptDisplay) {{
+                lastCapturedCandidateText = decodeHtmlEntities(capturedWords);
+                candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
             }}
 
             emitClientEvent(
@@ -1398,9 +1397,28 @@ def render_interview_stage(
                 if (audioElem.duration && audioElem.duration > 0 && textForSubtitles) {{
                     let ratio = audioElem.currentTime / audioElem.duration;
                     let syncedHtml = renderSynchronizedInterviewerWords(textForSubtitles, ratio);
-                    if (transcriptBox) transcriptBox.innerHTML = syncedHtml;
-                    if (interviewerLiveCaption) interviewerLiveCaption.innerHTML = syncedHtml;
+                    if (interviewerSubtitleDisplay) interviewerSubtitleDisplay.innerHTML = syncedHtml;
                 }}
+            }};
+            audioElem.onerror = () => {{
+                if (isCallEnded) return;
+                isSynaSpeaking = false;
+                synaPlaybackStartedAt = 0;
+                synaSpeechEndedAt = Date.now();
+                waitingForCandidateSince = Date.now();
+                if (interviewerSubtitleDisplay && textForSubtitles) {{
+                    interviewerSubtitleDisplay.innerText = textForSubtitles;
+                }}
+                currentCallStage = "LISTENING_TO_CANDIDATE";
+                setVisualSpeakerState("waiting");
+                if (isMicOn && speechRec) {{
+                    try {{ speechRec.start(); }} catch (e) {{}}
+                }}
+                fetch(BRIDGE_BASE_URL + "/speaker_state", {{
+                    method: "POST",
+                    headers: {{ "Content-Type": "application/json" }},
+                    body: JSON.stringify({{ speaker: "none", call_stage: "LISTENING_TO_CANDIDATE" }})
+                }}).catch(() => {{}});
             }};
             audioElem.onended = () => {{
                 if (isCallEnded) return;
@@ -1409,17 +1427,18 @@ def render_interview_stage(
                 synaPlaybackStartedAt = 0;
                 synaSpeechEndedAt = Date.now();
                 waitingForCandidateSince = Date.now();
-                if (transcriptBox && textForSubtitles) transcriptBox.innerText = textForSubtitles;
-                if (interviewerLiveCaption && textForSubtitles) interviewerLiveCaption.innerText = textForSubtitles;
+                if (interviewerSubtitleDisplay && textForSubtitles) {{
+                    interviewerSubtitleDisplay.innerText = textForSubtitles;
+                }}
 
-                // When introduction finishes, DO NOT auto-advance! Transition to WAITING_FOR_READINESS
+                // When introduction finishes, transition to WAITING_FOR_READINESS
                 if (
                     currentCallStage === "INITIAL_GREETING" ||
                     currentCallStage === "INTRODUCTION" ||
                     currentCallStage === "INTRODUCTION_PLAYING"
                 ) {{
                     currentCallStage = "WAITING_FOR_READINESS";
-                    setVisualSpeakerState("waiting", "Before we begin, are you comfortable and ready to start?");
+                    setVisualSpeakerState("waiting", textForSubtitles || "Before we begin, are you comfortable and ready to start?");
                     emitClientEvent("SYNA", "Audio Playback Finished", "Introduction playback completed", playbackDurMs, "SUCCESS");
                     fetch(BRIDGE_BASE_URL + "/introduction_finished", {{ method: "POST" }}).catch(() => {{}});
                     liveInterimTranscript = "";
@@ -1772,6 +1791,39 @@ def render_interview_stage(
             );
         }}
 
+        function renderChronologicalFeed(turns) {{
+            if (!chronoFeedElem || !Array.isArray(turns)) return;
+            const lastText = turns.length > 0 ? String(turns[turns.length - 1].text || "") : "";
+            const sig = turns.length + "::" + lastText.slice(0, 64);
+            if (sig === lastRenderedTurnCount) return;
+            lastRenderedTurnCount = sig;
+
+            if (turns.length === 0) {{
+                chronoFeedElem.innerHTML = '<div style="font-size: 0.78rem; color: #64748B; font-style: italic;">Conversation history will appear chronologically as turns occur...</div>';
+                return;
+            }}
+            let htmlOut = "";
+            for (let i = 0; i < turns.length; i++) {{
+                const t = turns[i] || {{}};
+                const isInt = (t.role === "interviewer" || t.role === "INTERVIEWER");
+                const speakerLbl = escapeHtmlText(t.speaker_name || t.speaker || (isInt ? INTERVIEWER_NAME : CANDIDATE_NAME));
+                const turnTag = escapeHtmlText(t.label || t.turn_label || (isInt ? "Interviewer" : "Candidate"));
+                const tsTag = t.timestamp ? ` <span style="color:#64748B; font-weight:500;">• ${{escapeHtmlText(t.timestamp)}}</span>` : "";
+                const cleanTxt = escapeHtmlText(t.text || "");
+                const rowBg = isInt ? "rgba(99, 102, 241, 0.1)" : "rgba(16, 185, 129, 0.08)";
+                const rowBorder = isInt ? "rgba(129, 140, 248, 0.25)" : "rgba(52, 211, 153, 0.25)";
+                const roleColor = isInt ? "#A5B4FC" : "#6EE7B7";
+                htmlOut += `
+                    <div style="background: ${{rowBg}}; border: 1px solid ${{rowBorder}}; border-radius: 8px; padding: 7px 10px; font-size: 0.82rem; line-height: 1.45;">
+                        <span style="font-weight: 800; color: ${{roleColor}}; font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.04em;">${{speakerLbl}} (${{turnTag}})${{tsTag}}:</span>
+                        <span style="color: #E2E8F0; margin-left: 6px;">${{cleanTxt}}</span>
+                    </div>
+                `;
+            }}
+            chronoFeedElem.innerHTML = htmlOut;
+            chronoFeedElem.scrollTop = chronoFeedElem.scrollHeight;
+        }}
+
         function playBase64Audio(b64, subtitleText, forceReplay = false) {{
             if (isCallEnded || !b64 || b64.length <= 100) return;
             let hash = computeAudioHash(b64);
@@ -1798,11 +1850,11 @@ def render_interview_stage(
 
             let spokenText = decodeHtmlEntities(subtitleText || currentInterviewerText || "");
             currentInterviewerText = spokenText;
-            if (stagePrompt && spokenText) {{
-                stagePrompt.innerText = spokenText;
+            if (interviewerSubtitleDisplay && spokenText) {{
+                interviewerSubtitleDisplay.innerText = spokenText;
             }}
 
-            // Stop candidate speech recognition & recording while interviewer speaks (Step 1)
+            // Stop candidate speech recognition & recording while interviewer speaks
             isSynaSpeaking = true;
             isCandidateSpeaking = false;
             if (speechRec) {{
@@ -1834,7 +1886,7 @@ def render_interview_stage(
                         pendingAudioB64 = "";
                         if (unmuteBanner) unmuteBanner.style.display = "none";
                         emitClientEvent("SYNA", "Audio Playback Started", spokenText ? spokenText.substring(0, 120) : "Interviewer audio playing", null, "WAITING");
-                    }}).catch(() => {{
+                    }}).catch((playErr) => {{
                         if (localSynaAudio && synaAudio !== localSynaAudio) {{
                             localSynaAudio.src = dataUri;
                             localSynaAudio.volume = volSlider ? (volSlider.value / 100.0) : 0.95;
@@ -1846,15 +1898,29 @@ def render_interview_stage(
                                 pendingAudioB64 = "";
                                 if (unmuteBanner) unmuteBanner.style.display = "none";
                                 emitClientEvent("SYNA", "Audio Playback Started", spokenText ? spokenText.substring(0, 120) : "Interviewer audio playing", null, "WAITING");
-                            }}).catch(() => {{
+                            }}).catch((fallbackErr) => {{
+                                if (fallbackErr && fallbackErr.name === "NotAllowedError") {{
+                                    pendingAudioB64 = b64;
+                                    pendingAudioSubtitle = spokenText;
+                                    if (unmuteBanner) unmuteBanner.style.display = "inline-flex";
+                                }} else {{
+                                    isSynaSpeaking = false;
+                                    synaSpeechEndedAt = Date.now();
+                                    waitingForCandidateSince = Date.now();
+                                    setVisualSpeakerState("waiting");
+                                }}
+                            }});
+                        }} else {{
+                            if (playErr && playErr.name === "NotAllowedError") {{
                                 pendingAudioB64 = b64;
                                 pendingAudioSubtitle = spokenText;
                                 if (unmuteBanner) unmuteBanner.style.display = "inline-flex";
-                            }});
-                        }} else {{
-                            pendingAudioB64 = b64;
-                            pendingAudioSubtitle = spokenText;
-                            if (unmuteBanner) unmuteBanner.style.display = "inline-flex";
+                            }} else {{
+                                isSynaSpeaking = false;
+                                synaSpeechEndedAt = Date.now();
+                                waitingForCandidateSince = Date.now();
+                                setVisualSpeakerState("waiting");
+                            }}
                         }}
                     }});
                 }}
@@ -1864,11 +1930,16 @@ def render_interview_stage(
         function applyServerState(state, forcePlayNewTurn = false) {{
             if (isCallEnded || !state) return;
 
-            if (state.silence_threshold_ms && state.silence_threshold_ms >= 1500 && state.silence_threshold_ms <= 60000) {{
+            if (state.silence_threshold_ms && state.silence_threshold_ms >= 1200 && state.silence_threshold_ms <= 10000) {{
                 SILENCE_DURATION_MS = state.silence_threshold_ms;
             }}
             if (state.max_inactivity_timeout_ms && state.max_inactivity_timeout_ms >= 5000) {{
                 MAX_INACTIVITY_WAIT_MS = state.max_inactivity_timeout_ms;
+            }}
+            if (typeof state.thinking_grace_ms === "number" && state.thinking_grace_ms >= 0) {{
+                EXTRA_THINKING_GRACE_MS = state.thinking_grace_ms;
+            }} else {{
+                EXTRA_THINKING_GRACE_MS = 0;
             }}
 
             if (voiceErrorBanner && voiceErrorText) {{
@@ -1882,6 +1953,10 @@ def render_interview_stage(
 
             if (state.call_stage) {{
                 currentCallStage = state.call_stage;
+            }}
+
+            if (Array.isArray(state.conversation_turns)) {{
+                renderChronologicalFeed(state.conversation_turns);
             }}
 
             // Update Live Activity Log state pill, timing summary, and log rows
@@ -1926,12 +2001,12 @@ def render_interview_stage(
                 stageQuestionContext.innerText = state.current_category;
             }}
 
-            if (state.subtitles && stagePrompt) {{
+            if (state.subtitles) {{
                 const cleanSub = decodeHtmlEntities(state.subtitles);
-                if (cleanSub !== lastPromptText) {{
+                if (cleanSub && (cleanSub !== lastPromptText || forcePlayNewTurn)) {{
                     lastPromptText = cleanSub;
                     currentInterviewerText = cleanSub;
-                    stagePrompt.innerText = cleanSub;
+                    if (interviewerSubtitleDisplay) interviewerSubtitleDisplay.innerText = cleanSub;
                     if (isSynaSpeaking || state.active_speaker === "syna" || forcePlayNewTurn) {{
                         setVisualSpeakerState("interviewer", cleanSub);
                     }}
@@ -1940,6 +2015,11 @@ def render_interview_stage(
 
             if (state.live_transcript && isCandidateSpeaking) {{
                 setVisualSpeakerState("candidate", state.live_transcript);
+            }} else if (state.last_final_candidate_transcript && !isCandidateSpeaking && !liveInterimTranscript) {{
+                lastCapturedCandidateText = decodeHtmlEntities(state.last_final_candidate_transcript);
+                if (candidateTranscriptDisplay && lastCapturedCandidateText) {{
+                    candidateTranscriptDisplay.innerText = lastCapturedCandidateText;
+                }}
             }}
 
             if (state.current_audio_b64 && state.current_audio_b64.length > 100) {{
@@ -1947,6 +2027,15 @@ def render_interview_stage(
             }} else if (state.audio_generating) {{
                 isSynaSpeaking = true;
                 setVisualSpeakerState("interviewer", state.subtitles || currentInterviewerText);
+            }} else if (forcePlayNewTurn && !state.finished && !state.exit_requested) {{
+                // Turn advanced cleanly (e.g. text-only fallback on voice error) — open mic immediately instead of deadlocking
+                isSynaSpeaking = false;
+                synaSpeechEndedAt = Date.now();
+                waitingForCandidateSince = Date.now();
+                setVisualSpeakerState("waiting", state.subtitles || currentInterviewerText);
+                if (isMicOn && speechRec) {{
+                    try {{ speechRec.start(); }} catch (e) {{}}
+                }}
             }}
 
             if (state.finished || state.exit_requested) {{
@@ -2162,15 +2251,28 @@ def render_interview_stage(
                 finalizeCandidateUtterance();
                 return;
             }}
-            // Configurable 20-second inactivity timeout when candidate has not started speaking
+            // Configurable 20-second inactivity timeout (+ thinking grace when requested)
+            const effectiveInactivityMs = MAX_INACTIVITY_WAIT_MS + (EXTRA_THINKING_GRACE_MS || 0);
             if (!isCandidateSpeaking && waitingForCandidateSince > 0) {{
                 let inactiveElapsed = now - waitingForCandidateSince;
                 if (inactiveElapsed >= 1000 && candidateBadge && currentCallStage !== "WAITING_FOR_READINESS") {{
-                    let remSec = Math.max(0, Math.ceil((MAX_INACTIVITY_WAIT_MS - inactiveElapsed) / 1000));
-                    candidateBadge.innerText = `⏳ LISTENING (SILENCE: ${{remSec}}s)`;
+                    let remSec = Math.max(0, Math.ceil((effectiveInactivityMs - inactiveElapsed) / 1000));
+                    candidateBadge.innerText = EXTRA_THINKING_GRACE_MS > 0
+                        ? `💭 THINKING TIME (${{remSec}}s)`
+                        : `⏳ LISTENING (SILENCE: ${{remSec}}s)`;
                 }}
-                if (inactiveElapsed >= MAX_INACTIVITY_WAIT_MS) {{
+                if (inactiveElapsed >= effectiveInactivityMs) {{
                     waitingForCandidateSince = now;
+                    EXTRA_THINKING_GRACE_MS = 0;
+                    if (speechRec) {{
+                        try {{ speechRec.stop(); }} catch (e) {{}}
+                    }}
+                    if (mediaRecorder && mediaRecorder.state === "recording") {{
+                        try {{
+                            mediaRecorder._discardNextStop = true;
+                            mediaRecorder.stop();
+                        }} catch (e) {{}}
+                    }}
                     fetch(BRIDGE_BASE_URL + "/inactivity_timeout", {{ method: "POST" }})
                         .then(r => r.ok ? r.json() : null)
                         .then(data => {{ if (data) applyServerState(data, true); }})
@@ -2184,7 +2286,12 @@ def render_interview_stage(
             if (INITIAL_AUDIO_B64 && INITIAL_AUDIO_B64.length > 100) {{
                 playBase64Audio(INITIAL_AUDIO_B64, INITIAL_PROMPT_TEXT);
             }} else {{
-                setVisualSpeakerState("interviewer", INITIAL_PROMPT_TEXT);
+                isSynaSpeaking = false;
+                if (interviewerSubtitleDisplay) {{
+                    interviewerSubtitleDisplay.innerText = decodeHtmlEntities(INITIAL_PROMPT_TEXT);
+                }}
+                waitingForCandidateSince = Date.now();
+                setVisualSpeakerState("waiting", INITIAL_PROMPT_TEXT);
             }}
             pollServerState();
 
@@ -2472,4 +2579,4 @@ def render_interview_stage(
         initStageMedia();
     </script>
     """
-    components.html(html_code, height=height + 560)
+    components.html(html_code, height=max(height + 760, 1020))

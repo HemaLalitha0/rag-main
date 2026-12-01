@@ -241,7 +241,18 @@ def _lookup_profile_completed_chatterbox_wav(
             if not (wav_path.exists() and wav_path.stat().st_size > 1000):
                 continue
             txt_str = (gtext or "").strip()
-            if "testing voicebox" in txt_str.lower() or "thank you, alex" in txt_str.lower():
+            low_txt = txt_str.lower()
+            if (
+                "testing voicebox" in low_txt
+                or "thank you, alex" in low_txt
+                or "aksharamitra" in low_txt
+                or "bilingual reading" in low_txt
+                or "teacher intelligence" in low_txt
+                or "in classrooms with forty" in low_txt
+                or "fifteen module suite" in low_txt
+                or "telugu akshara" in low_txt
+                or "student dashboard" in low_txt
+            ):
                 continue
             if _is_greeting_text(txt_str):
                 greeting_entries.append((gid, txt_str, wav_path, dur))
@@ -611,9 +622,9 @@ class VoiceboxClient:
         )
 
     def is_http_server_running(self) -> bool:
-        """Return True only if the HTTP REST daemon on port 17493 is responding."""
+        """Return True only if the HTTP REST daemon on VOICEBOX_BASE_URL is responding."""
         try:
-            data = self._request_json("GET", "/health", timeout=2)
+            data = self._request_json("GET", "/health", timeout=0.6)
             return data.get("status") == "healthy"
         except Exception:
             return False
@@ -721,12 +732,14 @@ class VoiceboxClient:
     def resolve_profile_id(self, profile: Optional[str] = None) -> str:
         """
         Resolve a profile name ('Manideep', 'Chirag', 'Hema', 'Sushma') or existing UUID
-        to its exact permanent Voicebox profile_id. Never creates a new profile.
+        to its exact permanent Voicebox profile_id. Never creates or silently substitutes a profile.
         """
-        if not profile:
-            return PERMANENT_VOICE_PROFILES["Manideep"]
+        if not profile or not str(profile).strip():
+            raise VoiceboxUnavailableError(
+                "Missing Voicebox profile ID: refusing to substitute a default voice."
+            )
 
-        cleaned = profile.strip()
+        cleaned = str(profile).strip()
         # 1. Exact match in permanent map (case-insensitive)
         for name, pid in PERMANENT_VOICE_PROFILES.items():
             if cleaned.lower() == name.lower() or cleaned == pid:
@@ -818,6 +831,45 @@ class VoiceboxClient:
                     pass
                 return db_wav, db_meta
 
+            # 2a. If live Voicebox HTTP REST server is online, synthesize exact text with the locked profile_id
+            if http_up:
+                try:
+                    gen_resp = self._request_json(
+                        "POST",
+                        "/generate",
+                        payload={
+                            "profile_id": profile_id,
+                            "text": clean_text,
+                            "language": language,
+                            "engine": effective_engine,
+                        },
+                        timeout=min(120, self.timeout),
+                    )
+                    gen_id = (gen_resp or {}).get("id")
+                    if gen_id:
+                        resp_pid = (gen_resp or {}).get("profile_id") or profile_id
+                        if resp_pid != profile_id:
+                            raise VoiceboxUnavailableError(
+                                f"Voicebox HTTP server returned mismatched profile '{resp_pid}' instead of '{profile_id}'."
+                            )
+                        wav_bytes = self._request_bytes("GET", f"/audio/{gen_id}", timeout=30)
+                        if wav_bytes and len(wav_bytes) > 1000:
+                            meta = {
+                                "id": gen_id,
+                                "profile_id": profile_id,
+                                "engine": effective_engine,
+                                "status": "completed",
+                                "text": clean_text,
+                                "source": "voicebox_http_rest",
+                            }
+                            cache_wav.write_bytes(wav_bytes)
+                            cache_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+                            return wav_bytes, meta
+                except VoiceboxUnavailableError:
+                    raise
+                except Exception:
+                    pass
+
             # 2b. If HTTP server is offline and synchronous multi-minute CPU synthesis is not forced,
             # reuse an existing completed Voicebox 'chatterbox' generation for this exact profile_id
             # from voicebox.db so real-time interactive interview turns respond in <5ms with the
@@ -833,6 +885,10 @@ class VoiceboxClient:
                 clean_text=clean_text,
                 language=language,
             )
+            if (meta or {}).get("profile_id") not in (None, profile_id):
+                raise VoiceboxUnavailableError(
+                    f"Voice synthesis returned mismatched profile '{meta.get('profile_id')}' instead of '{profile_id}'."
+                )
             try:
                 cache_wav.write_bytes(wav_bytes)
                 cache_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")

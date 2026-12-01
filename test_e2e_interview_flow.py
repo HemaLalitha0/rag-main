@@ -230,55 +230,88 @@ def run_all_tests():
     st_listen = bridge.get_live_state()
     record(
         "Interviewer finishes speaking -> Microphone listening starts",
-        st_listen["flow_state"] == "WAITING_FOR_CANDIDATE" and st_listen["silence_threshold_ms"] == 20000,
-        f"flow_state={st_listen['flow_state']}, configurable_silence_threshold_ms={st_listen['silence_threshold_ms']}ms",
+        st_listen["flow_state"] == "WAITING_FOR_CANDIDATE"
+        and st_listen["silence_threshold_ms"] == 2400
+        and st_listen["max_inactivity_timeout_ms"] == 20000,
+        f"flow_state={st_listen['flow_state']}, post_speech_silence_ms={st_listen['silence_threshold_ms']}ms, inactivity_timeout_ms={st_listen['max_inactivity_timeout_ms']}ms",
     )
 
-    # Candidate starts speaking -> RECORDING_ANSWER
+    # Candidate starts speaking -> RECORDING_ANSWER / CANDIDATE_SPEAKING
     with bridge.SESSION_LOCK:
-        bridge._transition_state_locked("RECORDING_ANSWER", "RECORDING_ANSWER", reason="Candidate started speaking")
+        bridge._transition_state_locked("RECORDING_ANSWER", "CANDIDATE_SPEAKING", reason="Candidate started speaking")
     st_rec = bridge.get_live_state()
 
-    # Candidate pauses for 5s, 10s, 15s -> Remains in WAITING_FOR_SILENCE without interrupting
+    # Candidate pauses briefly (1s, 1.5s, 2s) -> Remains in WAITING_FOR_SILENCE without interrupting (<2.4s threshold)
     with bridge.SESSION_LOCK:
-        bridge._transition_state_locked("WAITING_FOR_SILENCE", "WAITING_FOR_SILENCE", reason="Candidate thinking pause")
+        bridge._transition_state_locked("WAITING_FOR_SILENCE", "WAITING_FOR_SILENCE", reason="Candidate short pause")
     st_pause = bridge.get_live_state()
     threshold_ms = st_pause["silence_threshold_ms"]
-    for pause_sec in (5, 10, 15):
-        pause_ms = pause_sec * 1000
+    for pause_ms in (1000, 1500, 2000):
         not_interrupted = (pause_ms < threshold_ms) and (st_pause["flow_state"] == "WAITING_FOR_SILENCE") and (st_pause["question_number"] == 1)
         record(
-            f"Candidate pauses for {pause_sec} seconds -> No interruption",
+            f"Candidate pauses briefly ({pause_ms}ms) -> No premature interruption",
             not_interrupted,
             f"elapsed_silence={pause_ms}ms < threshold={threshold_ms}ms (state={st_pause['flow_state']}, Q={st_pause['question_number']})",
         )
 
-    # Candidate resumes speaking -> Silence timer resets & returns to RECORDING_ANSWER
+    # Candidate resumes speaking -> Silence timer resets & returns to CANDIDATE_SPEAKING
     with bridge.SESSION_LOCK:
-        bridge._transition_state_locked("RECORDING_ANSWER", "RECORDING_ANSWER", reason="Candidate resumed speaking; silence timer reset")
+        bridge._transition_state_locked("RECORDING_ANSWER", "CANDIDATE_SPEAKING", reason="Candidate resumed speaking; silence timer reset")
     st_resumed = bridge.get_live_state()
     record(
         "Candidate resumes speaking -> Silence timer resets",
-        st_resumed["flow_state"] == "RECORDING_ANSWER" and st_resumed["question_number"] == 1,
+        st_resumed["flow_state"] == "CANDIDATE_SPEAKING" and st_resumed["question_number"] == 1,
         f"flow_state={st_resumed['flow_state']}, question_number={st_resumed['question_number']}",
     )
 
-    # Candidate remains silent for 20 seconds without answering -> Polite timeout handling occurs (no fabricated score)
-    res_timeout = bridge.handle_inactivity_timeout()
-    record(
-        "Candidate remains silent for 20 seconds -> Timeout check-in occurs without advancing",
-        res_timeout["status"] == "inactivity_prompt"
-        and res_timeout["question_number"] == 1
-        and res_timeout["answered_count"] == 0
-        and "need more time" in res_timeout["message"],
-        f"status={res_timeout['status']}, q_num={res_timeout['question_number']}, answered={res_timeout['answered_count']}",
-    )
-
     # =========================================================================
-    # TEST GROUP 4: Candidate Asks Clarification During Question 1
+    # TEST GROUP 4: Natural Intents (Repeat, More Time, Clarification, Skip/Don't Know) & Voice Lock
     # =========================================================================
     with bridge.SESSION_LOCK:
-        bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Listening after timeout check-in")
+        bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Mic active for candidate")
+
+    # 4A. Candidate asks to repeat
+    wav_rep = generate_synthetic_voiced_wav(1.4, freq_hz=210.0)
+    res_rep = bridge.process_candidate_speech_blob(
+        wav_rep,
+        browser_transcript="Can you say that slowly and repeat the question?",
+        speech_duration_ms=1400.0,
+        syna_currently_speaking=False,
+    )
+    record(
+        "Candidate asks to repeat -> Repeats exact question in locked Voice ID",
+        res_rep["status"] == "question_repeated"
+        and res_rep["question_number"] == 1
+        and "Of course. Let me repeat the question." in res_rep["subtitles"]
+        and res_rep["locked_voice_id"] == expected_voices["Hema"]
+        and res_rep["voice_profile_id"] == expected_voices["Hema"]
+        and len(res_rep["current_audio_b64"]) > 1000,
+        f"status={res_rep['status']}, q={res_rep['question_number']}, voice={res_rep['locked_voice_id']}",
+    )
+
+    # 4B. Candidate needs more time
+    with bridge.SESSION_LOCK:
+        bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Repeat playback done")
+    wav_time = generate_synthetic_voiced_wav(1.3, freq_hz=205.0)
+    res_time = bridge.process_candidate_speech_blob(
+        wav_time,
+        browser_transcript="Give me a moment, let me think about that.",
+        speech_duration_ms=1300.0,
+        syna_currently_speaking=False,
+    )
+    record(
+        "Candidate asks for more time -> Extends thinking grace without advancing",
+        res_time["status"] == "waiting_for_candidate"
+        and res_time["question_number"] == 1
+        and res_time["thinking_grace_ms"] >= 20000
+        and res_time["locked_voice_id"] == expected_voices["Hema"]
+        and "take your time" in res_time["subtitles"].lower(),
+        f"status={res_time['status']}, grace={res_time['thinking_grace_ms']}ms, q={res_time['question_number']}",
+    )
+
+    # 4C. Candidate asks for clarification
+    with bridge.SESSION_LOCK:
+        bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Listening after thinking grant")
     wav_clar = generate_synthetic_voiced_wav(1.7, freq_hz=215.0)
     res_clar = bridge.process_candidate_speech_blob(
         wav_clar,
@@ -290,12 +323,13 @@ def run_all_tests():
         "Candidate asks a clarifying question on Q1 -> Interviewer clarifies & stays on Q1",
         res_clar["status"] == "question_clarified"
         and res_clar["question_number"] == 1
-        and res_clar["answered_count"] == 0,
-        f"status={res_clar['status']}, question_number={res_clar['question_number']}, answered_count={res_clar['answered_count']}",
+        and res_clar["answered_count"] == 0
+        and res_clar["locked_voice_id"] == expected_voices["Hema"],
+        f"status={res_clar['status']}, question_number={res_clar['question_number']}, voice={res_clar['locked_voice_id']}",
     )
 
     # =========================================================================
-    # TEST GROUP 5: Candidate Finishes Answer -> Processed, Evaluated, Advances to Q2
+    # TEST GROUP 5: Candidate Finishes Q1 Answer -> Automatically Advances to Q2
     # =========================================================================
     with bridge.SESSION_LOCK:
         bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Clarification finished playing")
@@ -311,19 +345,189 @@ def run_all_tests():
         syna_currently_speaking=False,
     )
     record(
-        "Candidate finishes Q1 answer -> Processed, evaluated & automatically advances to Question 2",
+        "Candidate finishes Q1 answer -> Processed, evaluated & automatically advances to Question 2 (same Voice ID)",
         res_ans1["status"] == "next_question_asked"
         and res_ans1["question_number"] == 2
         and res_ans1["answered_count"] == 1
         and res_ans1["voice_profile_id"] == expected_voices["Hema"]
+        and res_ans1["locked_voice_id"] == expected_voices["Hema"]
+        and len(res_ans1["current_audio_b64"]) > 1000
         and len(res_ans1["session_records"]) == 1
         and res_ans1["session_records"][0]["candidate_answer"] == q1_answer_text,
-        f"status={res_ans1['status']}, next_q={res_ans1['question_number']}, recorded_answers={res_ans1['answered_count']}, score={res_ans1['session_records'][0]['evaluation'].score}",
+        f"status={res_ans1['status']}, next_q={res_ans1['question_number']}, voice={res_ans1['locked_voice_id']}, score={res_ans1['session_records'][0]['evaluation'].score}",
     )
 
     # =========================================================================
-    # TEST GROUP 6: Unanswered Question Evaluation (Strict 0.0 Score, No 55% Fallback)
+    # TEST GROUP 6: Don't Know / Skip Intent -> Auto-Advance + 0.0 Score
     # =========================================================================
+    with bridge.SESSION_LOCK:
+        bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Q2 audio ended")
+    wav_skip = generate_synthetic_voiced_wav(1.2, freq_hz=200.0)
+    res_skip = bridge.process_candidate_speech_blob(
+        wav_skip,
+        browser_transcript="I don't know, I haven't worked on that.",
+        speech_duration_ms=1200.0,
+        syna_currently_speaking=False,
+    )
+    record(
+        "Candidate says 'I don't know' on Q2 -> Acknowledges politely, scores 0.0 & auto-advances to Q3",
+        res_skip["status"] == "next_question_asked"
+        and res_skip["question_number"] == 3
+        and res_skip["answered_count"] == 2
+        and "No problem. Let's move on to the next question." in res_skip["subtitles"]
+        and res_skip["locked_voice_id"] == expected_voices["Hema"]
+        and res_skip["session_records"][1]["evaluation"].score == 0.0
+        and res_skip["session_records"][1]["evaluation"].answer_status == "Unanswered",
+        f"status={res_skip['status']}, q={res_skip['question_number']}, skip_score={res_skip['session_records'][1]['evaluation'].score}",
+    )
+
+    # =========================================================================
+    # TEST GROUP 7: 20s Inactivity Silence on Q3 -> Auto-Advance to Closing + Invalid Voice Rejection
+    # =========================================================================
+    with bridge.SESSION_LOCK:
+        bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE", reason="Q3 audio ended")
+    res_timeout = bridge.handle_inactivity_timeout()
+    record(
+        "Candidate silent for 20s on Q3 -> Closes window (0.0 score), completes interview with locked Voice ID",
+        res_timeout["status"] in ("finished", "next_question_asked")
+        and res_timeout["finished"] is True
+        and res_timeout["flow_state"] == "INTERVIEW_COMPLETED"
+        and res_timeout["answered_count"] == 3
+        and res_timeout["locked_voice_id"] == expected_voices["Hema"]
+        and len(res_timeout["closing_audio_b64"]) > 1000
+        and res_timeout["session_records"][2]["evaluation"].score == 0.0
+        and res_timeout["session_records"][2]["evaluation"].answer_status == "Unanswered"
+        and len(res_timeout["conversation_turns"]) >= 6,
+        f"status={res_timeout['status']}, flow={res_timeout['flow_state']}, turns={len(res_timeout['conversation_turns'])}",
+    )
+
+    # =========================================================================
+    # TEST GROUP 8: Voice Lock Persistence Across ALL 4 Profiles + HTTP Bridge Integration + UI Layout
+    # =========================================================================
+    for v_name, v_id in expected_voices.items():
+        bridge.reset_live_session(
+            candidate_name="Alex",
+            questions=sample_questions[:2],
+            plan_metadata={"role": "Software Engineer", "industry": "Technology", "voice_profile_id": v_id, "interviewer_name": v_name},
+            voice_profile_id=v_id,
+            interviewer_name=v_name,
+            blocking_greeting=True,
+        )
+        with bridge.SESSION_LOCK:
+            bridge._transition_state_locked("WAITING_FOR_READINESS", "WAITING_FOR_READINESS")
+        r1 = bridge.process_candidate_speech_blob(
+            generate_synthetic_voiced_wav(1.4, freq_hz=210.0),
+            browser_transcript="Yes, I am ready.",
+            speech_duration_ms=1400.0,
+            syna_currently_speaking=False,
+        )
+        with bridge.SESSION_LOCK:
+            bridge._transition_state_locked("LISTENING_TO_CANDIDATE", "WAITING_FOR_CANDIDATE")
+        r2 = bridge.process_candidate_speech_blob(
+            generate_synthetic_voiced_wav(2.5, freq_hz=200.0),
+            browser_transcript="I built scalable REST microservices with FastAPI, PostgreSQL, and Redis caching.",
+            speech_duration_ms=2500.0,
+            syna_currently_speaking=False,
+        )
+        ok_lock = (
+            r1["locked_voice_id"] == v_id
+            and r1["voice_profile_id"] == v_id
+            and len(r1["current_audio_b64"]) > 1000
+            and r2["status"] == "next_question_asked"
+            and r2["question_number"] == 2
+            and r2["locked_voice_id"] == v_id
+            and r2["voice_profile_id"] == v_id
+            and len(r2["current_audio_b64"]) > 1000
+        )
+        record(
+            f"Full Voice ID Lock Through Intro -> Q1 -> Q2 ({v_name})",
+            ok_lock,
+            f"voice={r2['locked_voice_id']}, q={r2['question_number']}, audio_q2={len(r2['current_audio_b64'])}",
+        )
+
+    # HTTP Bridge integration check on ephemeral local port
+    import json, threading
+    from http.server import ThreadingHTTPServer
+    import urllib.request
+
+    bridge.reset_live_session(
+        candidate_name="Alex",
+        questions=sample_questions[:2],
+        plan_metadata={"role": "Backend Engineer", "industry": "Technology", "voice_profile_id": expected_voices["Chirag"], "interviewer_name": "Chirag"},
+        voice_profile_id=expected_voices["Chirag"],
+        interviewer_name="Chirag",
+        blocking_greeting=True,
+    )
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), bridge.InterviewBridgeHTTPHandler)
+    port = httpd.server_address[1]
+    t_srv = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t_srv.start()
+    try:
+        base_u = f"http://127.0.0.1:{port}"
+        def _http_req(path, method="GET", body=None):
+            data = json.dumps(body).encode("utf-8") if body is not None else None
+            headers = {"Content-Type": "application/json"} if body is not None else {}
+            req = urllib.request.Request(base_u + path, data=data, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+
+        st_code, st_get = _http_req("/state")
+        _, st_intro_done = _http_req("/introduction_finished", method="POST", body={})
+        _, st_ready = _http_req("/submit_audio", method="POST", body={"browser_transcript": "Yes, I am ready to start.", "speech_duration_ms": 1400, "syna_currently_speaking": False})
+        _, st_sp_none = _http_req("/speaker_state", method="POST", body={"speaker": "none", "playback_duration_ms": 1500})
+        _, st_q1_ans = _http_req("/submit_audio", method="POST", body={"browser_transcript": "I used Python, PyTorch, and FAISS vector search in production RAG.", "speech_duration_ms": 4200, "syna_currently_speaking": False})
+        _, st_q2_timeout = _http_req("/inactivity_timeout", method="POST", body={})
+        record(
+            "HTTP Bridge End-to-End Flow (/state -> /introduction_finished -> /submit_audio -> /speaker_state -> Q2 -> /inactivity_timeout)",
+            st_code == 200
+            and st_get["voice_profile_id"] == expected_voices["Chirag"]
+            and st_intro_done["flow_state"] == "WAITING_FOR_READINESS"
+            and st_ready["question_number"] == 1
+            and st_sp_none["flow_state"] == "WAITING_FOR_CANDIDATE"
+            and st_q1_ans["status"] == "next_question_asked"
+            and st_q1_ans["question_number"] == 2
+            and st_q1_ans["locked_voice_id"] == expected_voices["Chirag"]
+            and st_q2_timeout["finished"] is True
+            and st_q2_timeout["answered_count"] == 2,
+            f"q1_next={st_q1_ans['question_number']}, voice={st_q1_ans['locked_voice_id']}, finished={st_q2_timeout['finished']}",
+        )
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+    # Central 2-section UI check on video_components.py
+    vc_src = open("video_components.py", encoding="utf-8").read()
+    ui_ok = (
+        'id="central-conversation-area"' in vc_src
+        and 'id="interviewer-subtitle-display"' in vc_src
+        and 'id="candidate-transcript-display"' in vc_src
+        and 'id="chronological-conversation-feed"' in vc_src
+        and "INTERVIEWER" in vc_src
+        and "CANDIDATE" in vc_src
+        and "interviewerLiveCaption" not in vc_src
+        and "candidateLiveCaption" not in vc_src
+    )
+    record(
+        "Central 2-Section Live Conversation UI (INTERVIEWER + CANDIDATE + Chronological Feed)",
+        ui_ok,
+        f"verified_dom_sections={ui_ok}",
+    )
+
+    # Negative test: Unavailable/Niranjan voice must raise explicit error instead of falling back
+    from voicebox_client import VoiceboxUnavailableError
+    client = VoiceboxClient()
+    niranjan_failed_explicitly = False
+    try:
+        client.resolve_profile_id("Niranjan")
+    except VoiceboxUnavailableError:
+        niranjan_failed_explicitly = True
+    record(
+        "Unavailable voice ('Niranjan') raises explicit error without silent fallback",
+        niranjan_failed_explicitly,
+        f"raised_VoiceboxUnavailableError={niranjan_failed_explicitly}",
+    )
+
+    # Direct unanswered evaluation baseline check
     unanswered_q = QuestionItem(
         id=2,
         category="Technical",
@@ -342,7 +546,7 @@ def run_all_tests():
         duration_sec=0.0,
     )
     record(
-        "Candidate provides no answer -> Score is 0.0 (Unanswered), never 55% or fabricated",
+        "Unanswered evaluation strictly 0.0 (no fabricated score)",
         eval_empty.score == 0.0 and eval_empty.answer_status == "Unanswered",
         f"score={eval_empty.score}, status={eval_empty.answer_status}",
     )

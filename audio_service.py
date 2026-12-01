@@ -463,7 +463,23 @@ def get_voice_profile_name(profile_id_or_name: Optional[str]) -> str:
 
 
 def get_configured_voice_profile_id() -> str:
-    """Retrieve active voice profile id from session state, config, or default to Manideep."""
+    """
+    Retrieve the active persistent voice profile ID strictly from:
+      1. Active live interview session (`sys._interview_bridge_live_session`) when running
+      2. Streamlit session_state (`selected_voice_id` / `selected_voice_name`)
+      3. Configured secrets/environment (`VOICE_PROFILE_ID` / `VOICE_PROFILE`)
+      4. Default setup persona (`Manideep`) ONLY when no active session/selection exists.
+    """
+    try:
+        import sys
+        live = getattr(sys, "_interview_bridge_live_session", None)
+        if isinstance(live, dict) and live.get("active") and live.get("voice_profile_id"):
+            vid = str(live["voice_profile_id"]).strip()
+            if vid in VOICEBOX_PROFILE_NAMES:
+                return vid
+    except Exception:
+        pass
+
     try:
         import streamlit as st
         if hasattr(st, "session_state"):
@@ -594,6 +610,7 @@ def synthesize_interviewer_turn_audio_detailed(
         )
 
     prof_name = get_voice_profile_name(resolved_id)
+    print(f"[Voicebox TTS Lock] Requesting audio | Voice='{prof_name}' | VoiceID='{resolved_id}' | Text='{text.strip()[:70]}'", flush=True)
     if not text or not text.strip():
         return {
             "audio_bytes": b"",
@@ -624,12 +641,18 @@ def synthesize_interviewer_turn_audio_detailed(
         )
 
     wav_bytes, gen_meta = client.generate_with_metadata(text=text, profile=resolved_id, engine="chatterbox")
+    actual_pid = (gen_meta or {}).get("profile_id") or resolved_id
+    if actual_pid != resolved_id or (gen_meta or {}).get("engine") == "kokoro":
+        raise VoiceboxUnavailableError(
+            f"Voice lock violation prevented: expected '{prof_name}' ({resolved_id}), "
+            f"received profile='{actual_pid}' engine='{(gen_meta or {}).get('engine')}'."
+        )
     return {
         "audio_bytes": wav_bytes,
         "voice_id": resolved_id,
         "voice_name": prof_name,
         "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-        "source": "voicebox_live_chatterbox",
+        "source": (gen_meta or {}).get("source") or "voicebox_live_chatterbox",
         "audio_size_bytes": len(wav_bytes) if wav_bytes else 0,
         "matched_audio_text": (gen_meta or {}).get("matched_audio_text") or text,
     }
