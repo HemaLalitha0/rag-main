@@ -39,27 +39,56 @@ for p in KNOWN_FFMPEG_PATHS:
 
 
 def get_secret(name: str) -> Optional[str]:
-    """Retrieve secret from Streamlit secrets, environment, or .streamlit/secrets.toml."""
+    """Retrieve secret from Streamlit secrets, environment, .streamlit/secrets.toml, or secrets.yaml."""
     try:
         import streamlit as st
         if hasattr(st, "secrets") and name in st.secrets:
-            return st.secrets[name]
+            val = st.secrets[name]
+            if val:
+                return str(val).strip()
     except Exception:
         pass
 
     env_val = os.getenv(name)
     if env_val:
-        return env_val
+        return env_val.strip()
 
-    try:
-        import toml
-        toml_path = os.path.join(os.path.dirname(__file__), ".streamlit", "secrets.toml")
-        if os.path.exists(toml_path):
+    toml_path = os.path.join(os.path.dirname(__file__), ".streamlit", "secrets.toml")
+    if os.path.exists(toml_path):
+        try:
+            import toml
             data = toml.load(toml_path)
-            if name in data:
-                return data[name]
-    except Exception:
-        pass
+            if name in data and data[name]:
+                return str(data[name]).strip()
+        except Exception:
+            try:
+                with open(toml_path, "r", encoding="utf-8") as fh:
+                    for raw in fh:
+                        line = raw.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        k, v = line.split("=", 1)
+                        if k.strip() == name:
+                            cleaned = v.strip().strip('"').strip("'")
+                            if cleaned:
+                                return cleaned
+            except Exception:
+                pass
+
+    yaml_path = os.path.join(os.path.dirname(__file__), "secrets.yaml")
+    if os.path.exists(yaml_path):
+        try:
+            import yaml
+            with open(yaml_path, "r", encoding="utf-8") as fh:
+                ydata = yaml.safe_load(fh) or {}
+            if isinstance(ydata, dict):
+                if name in ydata and ydata[name]:
+                    return str(ydata[name]).strip()
+                llm_sec = ydata.get("llm") or {}
+                if isinstance(llm_sec, dict) and llm_sec.get(name):
+                    return str(llm_sec[name]).strip()
+        except Exception:
+            pass
 
     return None
 
@@ -131,9 +160,10 @@ def is_whisper_hallucination_or_noise(text: str) -> bool:
     if not lower:
         return True
 
-    # Must contain at least one ASCII alphabetic character
+    # Must contain at least one Telugu character or >= 2 alphabetic characters
+    has_telugu = any("\u0C00" <= c <= "\u0C7F" for c in cleaned)
     alpha_chars = [c for c in lower if c.isalpha()]
-    if len(alpha_chars) < 2:
+    if not has_telugu and len(alpha_chars) < 2:
         return True
 
     if lower in WHISPER_HALLUCINATION_EXACT:
@@ -145,11 +175,18 @@ def is_whisper_hallucination_or_noise(text: str) -> bool:
 
     # Check for bracketed/parenthesized sound effects only, e.g. "[cough]" or "(inaudible)"
     stripped_brackets = re.sub(r"\[.*?\]|\(.*?\)|\*.*?\*", "", cleaned).strip()
-    if not stripped_brackets or not any(c.isalpha() for c in stripped_brackets):
+    if not stripped_brackets or (
+        not any("\u0C00" <= c <= "\u0C7F" for c in stripped_brackets)
+        and not any(c.isalpha() for c in stripped_brackets)
+    ):
         return True
 
     # Check for repetitive single-word loops induced by steady fan noise (e.g. "you you you you")
-    words = [w.strip(".,!?:;\"'()") for w in lower.split() if any(c.isalpha() for c in w)]
+    words = [
+        w.strip(".,!?:;\"'()")
+        for w in lower.split()
+        if any(c.isalpha() or ("\u0C00" <= c <= "\u0C7F") for c in w)
+    ]
     if not words:
         return True
     if len(words) >= 4 and len(set(words)) == 1:
@@ -285,8 +322,71 @@ def analyze_and_filter_wav_bytes(audio_bytes: bytes) -> Tuple[bytes, Dict[str, f
     return audio_bytes, metrics
 
 
+def _normalize_whisper_language(language: Optional[str]) -> Optional[str]:
+    """Normalize language name/code to ISO-639-1 for Whisper ('te', 'en', or None for auto)."""
+    val = (language or "").strip().lower()
+    if not val or val == "auto":
+        return None
+    if val in ("te", "telugu", "te-in"):
+        return "te"
+    if val in ("en", "english", "en-in", "en-us", "en-gb"):
+        return "en"
+    return val[:2] if len(val) >= 2 else None
+
+
+def _groq_whisper_rest_transcribe(
+    filename: str,
+    audio_bytes: bytes,
+    api_key: str,
+    language: Optional[str] = "en",
+) -> str:
+    """Stdlib multipart/form-data fallback to Groq Whisper API when `groq` SDK is unavailable."""
+    import json
+    import urllib.request
+    import uuid
+
+    boundary = f"----ShrBoundary{uuid.uuid4().hex}"
+    fields = [("model", "whisper-large-v3"), ("temperature", "0.0")]
+    if language:
+        fields.append(("language", language))
+
+    parts = []
+    for k, v in fields:
+        parts.append(
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8")
+        )
+    ctype = "audio/wav" if filename.endswith(".wav") else "application/octet-stream"
+    parts.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            f"Content-Type: {ctype}\r\n\r\n"
+        ).encode("utf-8")
+        + audio_bytes
+        + b"\r\n"
+        + f"--{boundary}--\r\n".encode("utf-8")
+    )
+    body = b"".join(parts)
+
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/audio/transcriptions",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15.0) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+        return (payload.get("text") or "").strip()
+
+
 def transcribe_audio_bytes_detailed(
-    audio_bytes: bytes, filename_hint: str = "recording.wav"
+    audio_bytes: bytes,
+    filename_hint: str = "recording.wav",
+    language: Optional[str] = "en",
 ) -> Dict[str, Any]:
     """
     Transcribe raw audio bytes after noise filtering and VAD validation, returning detailed
@@ -329,27 +429,37 @@ def transcribe_audio_bytes_detailed(
     if audio_metrics.get("is_wav", 0.0) == 1.0:
         filename_hint = "recording.wav"
 
+    whisper_lang = _normalize_whisper_language(language)
     groq_key = get_secret("GROQ_API_KEY") or get_secret("GROQ_KEY")
     errors = []
 
-    # Tier 1: Groq Whisper API (Requires NO ffmpeg, runs in ~300ms)
+    # Tier 1: Groq Whisper API (SDK or stdlib REST fallback; requires NO ffmpeg)
     if groq_key:
+        name = (
+            filename_hint
+            if filename_hint.endswith((".wav", ".mp3", ".m4a", ".ogg", ".webm"))
+            else "recording.wav"
+        )
         try:
-            from groq import Groq
-            client = Groq(api_key=groq_key, timeout=6.0, max_retries=0)
-            name = (
-                filename_hint
-                if filename_hint.endswith((".wav", ".mp3", ".m4a", ".ogg", ".webm"))
-                else "recording.wav"
-            )
-            transcription = client.audio.transcriptions.create(
-                file=(name, filtered_bytes),
-                model="whisper-large-v3",
-                language="en",
-                temperature=0.0,
-            )
-            text = (transcription.text or "").strip()
-            result_meta["provider"] = "Groq Whisper (whisper-large-v3)"
+            text = ""
+            try:
+                from groq import Groq
+                client = Groq(api_key=groq_key, timeout=12.0, max_retries=0)
+                create_kwargs: Dict[str, Any] = {
+                    "file": (name, filtered_bytes),
+                    "model": "whisper-large-v3",
+                    "temperature": 0.0,
+                }
+                if whisper_lang:
+                    create_kwargs["language"] = whisper_lang
+                transcription = client.audio.transcriptions.create(**create_kwargs)
+                text = (transcription.text or "").strip()
+            except ImportError:
+                text = _groq_whisper_rest_transcribe(
+                    name, filtered_bytes, groq_key, language=whisper_lang
+                )
+
+            result_meta["provider"] = f"Groq Whisper (whisper-large-v3, lang={whisper_lang or 'auto'})"
             result_meta["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
             if text and not is_whisper_hallucination_or_noise(text):
                 result_meta["text"] = text
@@ -360,7 +470,9 @@ def transcribe_audio_bytes_detailed(
             result_meta["rejected_reason"] = "Groq Whisper returned empty transcript"
             return result_meta
         except Exception as e:
-            errors.append(f"Groq Whisper: {type(e).__name__}")
+            errors.append(f"Groq Whisper: {type(e).__name__}: {str(e)[:120]}")
+    else:
+        errors.append("Groq Whisper: Missing GROQ_API_KEY")
 
     # Tier 2: Local openai-whisper (requires ffmpeg)
     temp_path = None
@@ -372,7 +484,10 @@ def transcribe_audio_bytes_detailed(
 
         import whisper
         model = whisper.load_model("base")
-        result = model.transcribe(temp_path, fp16=False, language="en")
+        trans_kwargs: Dict[str, Any] = {"fp16": False}
+        if whisper_lang:
+            trans_kwargs["language"] = whisper_lang
+        result = model.transcribe(temp_path, **trans_kwargs)
         text = (result.get("text", "") or "").strip()
         result_meta["provider"] = "Local OpenAI Whisper (base)"
         result_meta["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -397,10 +512,11 @@ def transcribe_audio_bytes_detailed(
     try:
         import speech_recognition as sr
         r = sr.Recognizer()
+        sr_lang = "te-IN" if whisper_lang == "te" else "en-IN"
         with sr.AudioFile(io.BytesIO(filtered_bytes)) as source:
             audio_data = r.record(source)
-            text = (r.recognize_google(audio_data) or "").strip()
-            result_meta["provider"] = "SpeechRecognition (Google)"
+            text = (r.recognize_google(audio_data, language=sr_lang) or "").strip()
+            result_meta["provider"] = f"SpeechRecognition (Google, {sr_lang})"
             result_meta["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
             if text and not is_whisper_hallucination_or_noise(text):
                 result_meta["text"] = text
@@ -419,13 +535,17 @@ def transcribe_audio_bytes_detailed(
     return result_meta
 
 
-def transcribe_audio_bytes(audio_bytes: bytes, filename_hint: str = "recording.wav") -> str:
+def transcribe_audio_bytes(
+    audio_bytes: bytes,
+    filename_hint: str = "recording.wav",
+    language: Optional[str] = "en",
+) -> str:
     """
     Transcribe raw audio bytes after noise filtering and VAD validation.
     Uses Groq Cloud Whisper first, with local Whisper and SpeechRecognition fallbacks.
     Automatically filters out Whisper silence/noise hallucinations.
     """
-    res = transcribe_audio_bytes_detailed(audio_bytes, filename_hint=filename_hint)
+    res = transcribe_audio_bytes_detailed(audio_bytes, filename_hint=filename_hint, language=language)
     return res.get("text", "") or ""
 
 

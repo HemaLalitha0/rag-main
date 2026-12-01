@@ -17,7 +17,6 @@ import streamlit.components.v1 as components
 import auth_guard
 import telugu_reading_data as data
 import aksharamitra_engine as engine
-from audio_service import transcribe_audio_bytes_detailed
 
 
 def get_shr_trinity_logo_b64() -> str:
@@ -1053,20 +1052,37 @@ def render_reading_assessment():
 
     with col_mic:
         st.markdown("#### 🎤 Live Student Voice Recording (విద్యార్థి స్వర రికార్డింగ్)")
-        audio_input_val = None
-        if hasattr(st, "audio_input"):
-            audio_input_val = st.audio_input("Click microphone to record your reading aloud:", key="akshara_live_mic")
-        uploaded_wav = st.file_uploader("Or upload a recorded reading audio file (.wav / .mp3):", type=["wav", "mp3", "m4a"], key="akshara_audio_upload")
+        audio_input_val = _capture_audio_input(
+            "Click microphone to record your reading aloud:",
+            key="akshara_live_mic",
+            sample_rate=8000,
+        )
+        uploaded_wav = st.file_uploader(
+            "Or upload a recorded reading audio file (.wav / .mp3 / .m4a / .ogg / .webm):",
+            type=["wav", "mp3", "m4a", "ogg", "webm"],
+            key="akshara_audio_upload",
+        )
+        st.caption("Tip: Read clearly for up to 60 seconds per recording turn, or upload a compressed MP3/M4A file for longer passages.")
 
         active_audio_bytes = None
         active_audio_mime = "audio/wav"
+        active_filename = "student_reading.wav"
         if audio_input_val is not None:
             active_audio_bytes = audio_input_val.getvalue()
             active_audio_mime = getattr(audio_input_val, "type", None) or "audio/wav"
         elif uploaded_wav is not None:
             active_audio_bytes = uploaded_wav.read()
-            ext = (uploaded_wav.name or "").lower()
-            active_audio_mime = "audio/mpeg" if ext.endswith(".mp3") else ("audio/mp4" if ext.endswith(".m4a") else "audio/wav")
+            active_filename = uploaded_wav.name or "student_reading.wav"
+            ext = active_filename.lower()
+            active_audio_mime = (
+                "audio/mpeg" if ext.endswith(".mp3")
+                else ("audio/mp4" if ext.endswith(".m4a")
+                else ("audio/ogg" if ext.endswith(".ogg")
+                else ("audio/webm" if ext.endswith(".webm") else "audio/wav")))
+            )
+
+        if st.session_state.get("akshara_stt_error"):
+            st.error(st.session_state["akshara_stt_error"])
 
         if active_audio_bytes and len(active_audio_bytes) > 400:
             st.session_state["recorded_student_audio_bytes"] = active_audio_bytes
@@ -1074,11 +1090,22 @@ def render_reading_assessment():
             st.success(f"✅ Captured {round(len(active_audio_bytes)/1024.0, 1)} KB student audio! Ready for AI transcription & alignment.")
             if st.button("🧠 Transcribe & Analyze Recorded Audio Now", key="btn_run_real_stt", type="primary", use_container_width=True):
                 with st.spinner("Transcribing student speech and aligning with reference passage..."):
-                    stt_meta = transcribe_audio_bytes_detailed(active_audio_bytes, filename_hint="student_reading.wav")
+                    stt_meta = engine.transcribe_reading_audio(
+                        active_audio_bytes,
+                        language=lang,
+                        filename_hint=active_filename,
+                    )
                     recognized_txt = (stt_meta.get("text") or "").strip()
-                    dur_s = max(8.0, float(stt_meta.get("audio_metrics", {}).get("duration_sec") or 30.0))
                     if not recognized_txt:
-                        recognized_txt = st.session_state.get("manual_transcript_override", "").strip()
+                        reason = stt_meta.get("rejected_reason") or stt_meta.get("error") or "No speech detected in the recording."
+                        st.session_state["akshara_stt_error"] = (
+                            f"⚠️ Could not transcribe recording ({reason}). "
+                            "Please check your microphone and speak clearly, or test manually on the right."
+                        )
+                        st.rerun()
+
+                    st.session_state["akshara_stt_error"] = ""
+                    dur_s = max(8.0, float(stt_meta.get("audio_metrics", {}).get("duration_sec") or 30.0))
                     eval_res = engine.align_and_evaluate_reading(
                         reference_text=passage["reference_text"],
                         spoken_transcript=recognized_txt,
@@ -1151,6 +1178,16 @@ def render_reading_assessment():
             st.session_state["assessment_submitted"] = True
             st.session_state["active_screen"] = "reading_analysis"
             st.rerun()
+
+
+def _capture_audio_input(label: str, key: str, sample_rate: int = 8000):
+    """Capture browser microphone audio via st.audio_input using 8kHz mono WAV to stay <1MB per minute."""
+    if not hasattr(st, "audio_input"):
+        return None
+    try:
+        return st.audio_input(label, sample_rate=sample_rate, key=key)
+    except TypeError:
+        return st.audio_input(label, key=key)
 
 
 # ============================================================================
@@ -1432,23 +1469,33 @@ def render_reading_analysis():
                 options=[d["word"].strip(".,!?;:\"'()") for d in deviations],
                 key="analysis_repractice_word_sel",
             )
-            repractice_mic = None
-            if hasattr(st, "audio_input"):
-                repractice_mic = st.audio_input(f"Record yourself saying '{practice_target}':", key="analysis_word_retry_mic")
+            repractice_mic = _capture_audio_input(
+                f"Record yourself saying '{practice_target}':",
+                key="analysis_word_retry_mic",
+                sample_rate=8000,
+            )
             if repractice_mic is not None:
                 retry_bytes = repractice_mic.getvalue()
                 if retry_bytes and len(retry_bytes) > 300:
                     st.caption("🎧 Replay your word practice attempt:")
                     st.audio(retry_bytes, format="audio/wav")
                     if st.button("✅ Check My Word Pronunciation", key="btn_check_retry_word_mic", type="primary"):
-                        stt_retry = transcribe_audio_bytes_detailed(retry_bytes, filename_hint="word_retry.wav")
-                        spoken_retry = (stt_retry.get("text") or "").strip() or practice_target
-                        res_retry = engine.align_and_evaluate_reading(practice_target, spoken_retry, duration_sec=2.5, language=lang)
-                        sc = res_retry["pronunciation_score"]
-                        if sc >= 85:
-                            st.success(f"🌟 Great job! You pronounced '{practice_target}' with {sc}% accuracy!")
+                        stt_retry = engine.transcribe_reading_audio(
+                            retry_bytes,
+                            language=lang,
+                            filename_hint="word_retry.wav",
+                        )
+                        spoken_retry = (stt_retry.get("text") or "").strip()
+                        if not spoken_retry:
+                            reason = stt_retry.get("rejected_reason") or stt_retry.get("error") or "No speech detected."
+                            st.warning(f"⚠️ Could not hear a clear spoken attempt ({reason}). Please speak clearly and try again.")
                         else:
-                            st.warning(f"🟠 Recognized: '{spoken_retry}' ({sc}% match). Listen to the Slow model and try once more!")
+                            res_retry = engine.align_and_evaluate_reading(practice_target, spoken_retry, duration_sec=2.5, language=lang)
+                            sc = res_retry["pronunciation_score"]
+                            if sc >= 85:
+                                st.success(f"🌟 Great job! You pronounced '{practice_target}' with {sc}% accuracy!")
+                            else:
+                                st.warning(f"🟠 Recognized: '{spoken_retry}' ({sc}% match). Listen to the Slow model and try once more!")
             else:
                 retry_text_in = st.text_input(
                     f"Or test pronunciation match for '{practice_target}':",

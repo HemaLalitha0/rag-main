@@ -27,6 +27,8 @@ services:
       # Persist SQLite database & student/application data in writable /app/data directory
       - ./auth_guard.py:/app/auth_guard.py:ro
       - ./aksharamitra_engine.py:/app/aksharamitra_engine.py:ro
+      - ./audio_service.py:/app/audio_service.py:ro
+      - ./llm_client.py:/app/llm_client.py:ro
       - ./telugu_reading_app.py:/app/telugu_reading_app.py:ro
       - ./telugu_reading_data.py:/app/telugu_reading_data.py:ro
       - ./pages/AksharaMitra.py:/app/pages/AksharaMitra.py:ro

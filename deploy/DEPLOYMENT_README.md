@@ -105,7 +105,20 @@ sudo tee /etc/nginx/sites-available/aksharamitra.conf > /dev/null <<'EOF'
 server {
     listen 80;
     listen [::]:80;
-    server_name aksharamitra.shrtrinity.com;
+    server_name aksharamitra.shrtrinity.io aksharamitra.shrtrinity.com;
+
+    client_max_body_size 50M;
+
+    location /_stcore/upload_file {
+        proxy_pass http://127.0.0.1:8510/_stcore/upload_file;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 50M;
+        proxy_request_buffering off;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:8510;

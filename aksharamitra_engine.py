@@ -1122,6 +1122,183 @@ def ask_reading_companion(
         )
 
 
+def _lookup_stt_secret(name: str) -> Optional[str]:
+    """Resolve API key from st.secrets, environment, .streamlit/secrets.toml, or secrets.yaml."""
+    try:
+        import streamlit as st
+        if hasattr(st, "secrets") and name in st.secrets and st.secrets[name]:
+            return str(st.secrets[name]).strip()
+    except Exception:
+        pass
+    env_val = os.getenv(name)
+    if env_val:
+        return env_val.strip()
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    toml_path = os.path.join(base_dir, ".streamlit", "secrets.toml")
+    if os.path.exists(toml_path):
+        try:
+            with open(toml_path, "r", encoding="utf-8") as fh:
+                for raw in fh:
+                    line = raw.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    if k.strip() == name:
+                        cleaned = v.strip().strip('"').strip("'")
+                        if cleaned:
+                            return cleaned
+        except Exception:
+            pass
+    yaml_path = os.path.join(base_dir, "secrets.yaml")
+    if os.path.exists(yaml_path):
+        try:
+            import yaml
+            with open(yaml_path, "r", encoding="utf-8") as fh:
+                ydata = yaml.safe_load(fh) or {}
+            if isinstance(ydata, dict):
+                if ydata.get(name):
+                    return str(ydata[name]).strip()
+                llm_sec = ydata.get("llm") or {}
+                if isinstance(llm_sec, dict) and llm_sec.get(name):
+                    return str(llm_sec[name]).strip()
+        except Exception:
+            pass
+    return None
+
+
+def transcribe_reading_audio(
+    audio_bytes: bytes,
+    language: str = "Telugu",
+    filename_hint: str = "student_reading.wav",
+) -> Dict[str, Any]:
+    """
+    Transcribe recorded/uploaded student reading audio with language awareness ('te' / 'en').
+    Delegates to `audio_service.transcribe_audio_bytes_detailed` when compatible, and falls back
+    to pure-stdlib Groq Whisper REST transcription so containerized deployments without `groq`
+    SDK installed (or older baked audio_service images) still work reliably for Telugu & English.
+    """
+    import inspect
+    import urllib.request
+    import uuid
+
+    t0 = time.perf_counter()
+    lang_code = "te" if (language or "").strip().lower().startswith("te") else "en"
+
+    try:
+        import audio_service
+        sig = inspect.signature(audio_service.transcribe_audio_bytes_detailed)
+        if "language" in sig.parameters:
+            res = audio_service.transcribe_audio_bytes_detailed(
+                audio_bytes,
+                filename_hint=filename_hint,
+                language=lang_code,
+            )
+            if res.get("text") or not ("ModuleNotFoundError" in str(res.get("error") or "")):
+                return res
+            audio_metrics = res.get("audio_metrics") or {}
+        else:
+            # Older baked audio_service in non-rebuilt Docker image: run VAD check then REST Whisper with language
+            filtered_bytes, audio_metrics = audio_service.analyze_and_filter_wav_bytes(audio_bytes)
+            if audio_metrics.get("is_likely_speech", 1.0) <= 0.0:
+                return {
+                    "text": "",
+                    "provider": "VAD",
+                    "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                    "audio_size_bytes": len(audio_bytes or b""),
+                    "audio_metrics": audio_metrics,
+                    "rejected_reason": "Audio appeared silent or background noise only.",
+                    "error": "No speech detected in audio recording.",
+                }
+            audio_bytes = filtered_bytes
+    except Exception:
+        audio_metrics = {}
+
+    if not audio_bytes or len(audio_bytes) < 400:
+        return {
+            "text": "",
+            "provider": "None",
+            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "audio_size_bytes": len(audio_bytes or b""),
+            "audio_metrics": audio_metrics,
+            "rejected_reason": "Audio recording was too short or empty.",
+            "error": "Audio buffer too small.",
+        }
+
+    groq_key = _lookup_stt_secret("GROQ_API_KEY") or _lookup_stt_secret("GROQ_KEY")
+    if not groq_key:
+        return {
+            "text": "",
+            "provider": "None",
+            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "audio_size_bytes": len(audio_bytes),
+            "audio_metrics": audio_metrics,
+            "rejected_reason": "Missing GROQ_API_KEY for speech recognition.",
+            "error": "Missing GROQ_API_KEY in .streamlit/secrets.toml or environment.",
+        }
+
+    fname = (
+        filename_hint
+        if filename_hint.endswith((".wav", ".mp3", ".m4a", ".ogg", ".webm"))
+        else "recording.wav"
+    )
+    boundary = f"----AksharaMitra{uuid.uuid4().hex}"
+    body = b"".join([
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-large-v3\r\n".encode("utf-8"),
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{lang_code}\r\n".encode("utf-8"),
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"temperature\"\r\n\r\n0.0\r\n".encode("utf-8"),
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+            f"Content-Type: application/octet-stream\r\n\r\n"
+        ).encode("utf-8"),
+        audio_bytes,
+        f"\r\n--{boundary}--\r\n".encode("utf-8"),
+    ])
+
+    try:
+        req = urllib.request.Request(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            data=body,
+            headers={
+                "Authorization": f"Bearer {groq_key}",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        text = (payload.get("text") or "").strip()
+        if not text:
+            return {
+                "text": "",
+                "provider": f"Groq Whisper REST (lang={lang_code})",
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                "audio_size_bytes": len(audio_bytes),
+                "audio_metrics": audio_metrics,
+                "rejected_reason": "No recognizable speech was found in the recording.",
+                "error": None,
+            }
+        return {
+            "text": text,
+            "provider": f"Groq Whisper REST (lang={lang_code})",
+            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "audio_size_bytes": len(audio_bytes),
+            "audio_metrics": audio_metrics,
+            "rejected_reason": None,
+            "error": None,
+        }
+    except Exception as exc:
+        return {
+            "text": "",
+            "provider": "Groq Whisper REST",
+            "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "audio_size_bytes": len(audio_bytes),
+            "audio_metrics": audio_metrics,
+            "rejected_reason": f"Speech recognition request failed: {type(exc).__name__}",
+            "error": str(exc),
+        }
+
+
 # ============================================================================
 # 6. DATABASE PERSISTENCE HELPERS (ASSESSMENTS, GAMIFICATION, TEACHER/PARENT)
 # ============================================================================
