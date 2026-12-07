@@ -51,6 +51,7 @@ if [ ! -f "${APP_DIR}/users.db" ]; then
     touch "${APP_DIR}/users.db"
 fi
 chmod 755 "${APP_DIR}/data" "${APP_DIR}/kb_cache" "${APP_DIR}/pdfs"
+chown -R 1000:1000 "${APP_DIR}/data" "${APP_DIR}/kb_cache" "${APP_DIR}/pdfs" "${APP_DIR}/users.db" || true
 
 if [ ! -f "${APP_DIR}/.streamlit/secrets.toml" ]; then
     echo "WARNING: ${APP_DIR}/.streamlit/secrets.toml not found."

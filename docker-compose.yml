@@ -28,6 +28,9 @@ services:
       - ./auth_guard.py:/app/auth_guard.py:ro
       - ./aksharamitra_engine.py:/app/aksharamitra_engine.py:ro
       - ./akshara_curriculum_data.py:/app/akshara_curriculum_data.py:ro
+      - ./akshara_curriculum_library.py:/app/akshara_curriculum_library.py:ro
+      - ./akshara_adaptive_engine.py:/app/akshara_adaptive_engine.py:ro
+      - ./akshara_design_system.py:/app/akshara_design_system.py:ro
       - ./akshara_learning_engine.py:/app/akshara_learning_engine.py:ro
       - ./akshara_ui_components.py:/app/akshara_ui_components.py:ro
       - ./akshara_voice_config.py:/app/akshara_voice_config.py:ro
