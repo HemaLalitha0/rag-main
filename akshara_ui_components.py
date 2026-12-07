@@ -209,7 +209,7 @@ def render_writing_pad(letter: str, stroke_hint: str, pad_id: str = "pad1") -> N
 
 def _play_akshara_voicebox_clip(speak_text: str, label: str) -> None:
     """Trigger authentic Voicebox audio using exact preserved Sushma ID (s8dz6e36-b84e-4e89-a29d-sushmavoice01)."""
-    res = vcfg.get_section_voicebox_audio("aksharamala_phonics", speak_text)
+    res = voice_cfg.get_section_voicebox_audio("aksharamala_phonics", speak_text)
     if res.get("wav_bytes"):
         st.success(f"🔊 Playing **{res['voice_name']}** (`{res['voice_id']}`): {label}")
         st.audio(res["wav_bytes"], format="audio/wav", autoplay=True)
