@@ -888,17 +888,19 @@ def render_student_dashboard():
     sticker_icons = {"none": "", "sticker_star": "🌟", "sticker_lotus": "🪷", "sticker_rocket": "🚀"}
     buddy_badge = f"{outfit_icons.get(wallet['equipped']['outfit'], '')} {sticker_icons.get(wallet['equipped']['sticker'], '')}".strip()
 
-    # Exact Replica of Reference Homescreen Hero (Left White Cloud Typography + Right Rounded Scene)
-    kids_uri = ""
-    kids_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logos", "aksharamitra_kids_logo.png")
-    if os.path.exists(kids_path):
-        import base64
-        with open(kids_path, "rb") as _kf:
-            kids_uri = "data:image/png;base64," + base64.b64encode(_kf.read()).decode("utf-8")
+    # Helper to load cropped reference homescreen assets cleanly as base64 data URIs
+    import base64 as _b64
+    def _hs_uri(fname: str) -> str:
+        fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "homescreen", fname)
+        if os.path.exists(fp):
+            with open(fp, "rb") as _f:
+                return "data:image/png;base64," + _b64.b64encode(_f.read()).decode("utf-8")
+        return ""
 
+    hero_scene_uri = _hs_uri("hero_scene.png")
     scene_img_html = (
-        f'<img src="{kids_uri}" alt="AksharaMitra Reading Scene" style="width:100%; max-width:260px; border-radius:24px; object-fit:cover; box-shadow:0 12px 26px rgba(15,23,42,0.16);" />'
-        if kids_uri
+        f'<img src="{hero_scene_uri}" alt="AksharaMitra Reading Park" style="width:100%; border-radius:30px; object-fit:cover; box-shadow:0 12px 28px rgba(0,143,213,0.18);" />'
+        if hero_scene_uri
         else robot_img_html
     )
 
@@ -938,16 +940,8 @@ def render_student_dashboard():
         with h_right:
             st.markdown(
                 f"""
-                <div style="background:linear-gradient(180deg,#bae6fd 0%,#dcfce7 100%); border:4px solid #ffffff; border-radius:36px; padding:18px; text-align:center; box-shadow:0 14px 32px rgba(0,153,229,0.20);">
-                    <div style="display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap;">
-                        {scene_img_html}
-                        <div style="text-align:center;">
-                            {robot_img_html.replace('width: 145px; height: 145px;', 'width: 88px; height: 88px;')}
-                            <div style="margin-top:6px; background:#ffd43b; color:#0f172a; padding:3px 10px; border-radius:999px; font-weight:800; font-size:0.75rem;">
-                                {buddy_badge or '🤖 Akshara Buddy'}
-                            </div>
-                        </div>
-                    </div>
+                <div style="border:4px solid #ffffff; border-radius:36px; overflow:hidden; background:#e0f7ff; box-shadow:0 14px 32px rgba(0,143,213,0.20);">
+                    {scene_img_html}
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -975,17 +969,18 @@ def render_student_dashboard():
     st.markdown("<h2 style='text-align:center; color:#1e3a8a; font-family:Fredoka,sans-serif; margin:8px 0 14px 0;'>Our Programs</h2>", unsafe_allow_html=True)
     prog_cols = st.columns(4, gap="medium")
     programs = [
-        ("Pre-Primary – UKG", "Ages 3–6 Years", "A joyful start with letters, sounds & stories.", "#fefce8", "#f59e0b", "🐯", "Nursery"),
-        ("Classes 1 – 2", "Ages 6–8 Years", "Phonics, Guninthalu, simple words & reading.", "#f0f9ff", "#0099e5", "🐰", "Class 1"),
-        ("Classes 3 – 5", "Ages 8–11 Years", "Fluency, vocabulary, grammar & story comprehension.", "#fdf2f8", "#ec4899", "🐘", "Class 4"),
-        ("Classes 6 – 10", "Ages 11–16 Years", "Analytical reading, mastery & advanced skills.", "#f0fdf4", "#20c997", "🦛", "Class 8"),
+        ("Pre-Primary – UKG", "1 – 6 Years", "A joyful start with letters, sounds & stories.", "#fefce8", "#f59e0b", _hs_uri("prog_1.png"), "Nursery"),
+        ("Classes 1 – 2", "6 – 8 Years", "Phonics, Guninthalu, simple words & reading.", "#f0f9ff", "#0099e5", _hs_uri("prog_2.png"), "Class 1"),
+        ("Classes 3 – 5", "8 – 11 Years", "Fluency, vocabulary, grammar & story comprehension.", "#fdf2f8", "#ec4899", _hs_uri("prog_3.png"), "Class 4"),
+        ("Classes 6 – 10", "11 – 16 Years", "Analytical reading, mastery & advanced skills.", "#f0fdf4", "#20c997", _hs_uri("prog_4.png"), "Class 8"),
     ]
-    for p_idx, (p_title, p_age, p_desc, p_bg, p_acc, p_ico, p_cls) in enumerate(programs):
+    for p_idx, (p_title, p_age, p_desc, p_bg, p_acc, p_img, p_cls) in enumerate(programs):
         with prog_cols[p_idx]:
+            p_img_html = f'<img src="{p_img}" alt="{p_title}" style="width:110px; height:110px; object-fit:contain; border-radius:16px; margin-bottom:8px;" />' if p_img else '<div style="font-size:3rem;">📚</div>'
             st.markdown(
                 f"""
-                <div style="background:{p_bg}; border-radius:24px; padding:18px 14px; text-align:center; min-height:215px; border:2px solid #ffffff; box-shadow:0 8px 20px rgba(15,23,42,0.06);">
-                    <div style="font-size:3.2rem; line-height:1.1; margin-bottom:8px;">{p_ico}</div>
+                <div style="background:{p_bg}; border-radius:24px; padding:18px 14px; text-align:center; min-height:245px; border:2px solid #ffffff; box-shadow:0 8px 20px rgba(15,23,42,0.06);">
+                    {p_img_html}
                     <h4 style="margin:4px 0; color:#1e3a8a; font-family:Fredoka,sans-serif;">{p_title}</h4>
                     <div style="font-size:0.78rem; color:{p_acc}; font-weight:800; margin-bottom:6px;">({p_age})</div>
                     <p style="font-size:0.82rem; color:#475569; line-height:1.4; margin:0;">{p_desc}</p>
@@ -1023,20 +1018,19 @@ def render_student_dashboard():
         with fa_r:
             act_cols = st.columns(4)
             circ_acts = [
-                ("🔤", "Letters & Phonics", "akshara_phonics_lab", "#fef3c7"),
-                ("🎵", "Music & Rhymes", "music_rhymes", "#fce7f3"),
-                ("🎮", "Learning Games", "learning_games", "#dcfce7"),
-                ("📖", "Story Time", "stories_world", "#e0f2fe"),
+                (_hs_uri("act_1.png"), "Letters & Phonics", "akshara_phonics_lab", "#fef3c7"),
+                (_hs_uri("act_2.png"), "Music & Rhymes", "music_rhymes", "#fce7f3"),
+                (_hs_uri("act_3.png"), "Learning Games", "learning_games", "#dcfce7"),
+                (_hs_uri("act_4.png"), "Story Time", "stories_world", "#e0f2fe"),
             ]
-            for a_idx, (a_ico, a_lbl, a_scr, a_bg) in enumerate(circ_acts):
+            for a_idx, (a_img, a_lbl, a_scr, a_bg) in enumerate(circ_acts):
                 with act_cols[a_idx]:
+                    a_inner = f'<img src="{a_img}" alt="{a_lbl}" style="width:92px; height:92px; border-radius:50%; object-fit:cover; border:4px solid #ffffff; box-shadow:0 8px 18px rgba(0,0,0,0.16);" />' if a_img else f'<div style="width:92px;height:92px;border-radius:50%;background:{a_bg};border:4px solid #ffffff;"></div>'
                     st.markdown(
                         f"""
                         <div style="text-align:center;">
-                            <div style="width:94px; height:94px; margin:0 auto 8px auto; border-radius:50%; background:{a_bg}; border:4px solid #ffffff; display:flex; align-items:center; justify-content:center; font-size:2.5rem; box-shadow:0 8px 18px rgba(0,0,0,0.16);">
-                                {a_ico}
-                            </div>
-                            <div style="color:#ffffff; font-weight:800; font-size:0.86rem;">{a_lbl}</div>
+                            {a_inner}
+                            <div style="color:#ffffff; font-weight:800; font-size:0.86rem; margin-top:6px;">{a_lbl}</div>
                         </div>
                         """,
                         unsafe_allow_html=True,
@@ -1046,114 +1040,54 @@ def render_student_dashboard():
                             st.session_state["active_screen"] = a_scr
                             st.rerun()
 
+    # Bottom Two-Column Showcase matching Reference ("Stay Connected With Our App" + Yellow Card)
     st.markdown("<br>", unsafe_allow_html=True)
-    # 5 Chunky Category Cards (4 Circular-Inspired + AI Reading)
-    with st.container(key="c1_cat_cards"):
-        cat_cols = st.columns(5)
-        cat_cards = [
-            ("అ\nTelugu\nLetters", "akshara_phonics_lab"),
-            ("🗣️\nPhonics &\nSounds", "akshara_phonics_lab"),
-            ("📖\nIllustrated\nStories", "stories_world"),
-            ("🎮\nFun Word\nGames", "learning_games"),
-            ("🎵\nMusic &\nRhymes", "music_rhymes"),
-        ]
-        for c_idx, (c_lbl, c_scr) in enumerate(cat_cards):
-            with cat_cols[c_idx]:
-                if st.button(c_lbl, key=f"c1_cat_{c_idx}", use_container_width=True):
-                    st.session_state["active_screen"] = c_scr
-                    st.rerun()
+    phone_uri = _hs_uri("phone_app.png")
+    phone_img_html = f'<img src="{phone_uri}" alt="AksharaMitra App" style="width:100%; max-width:210px; border-radius:22px; box-shadow:0 12px 26px rgba(15,23,42,0.16);" />' if phone_uri else ""
 
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    # Concept 1 Split Section: Featured Read-Along Stories (Left) + Today's Mission (Right)
-    ext_gam = learn_engine.get_student_extended_gamification(student["student_id"])
-    ai_plan = learn_engine.generate_holistic_ai_recommendations(student["student_id"])
-    wg = ext_gam["weekly_goal"]
-
-    feat_left, feat_right = st.columns([2, 1], gap="large")
-    with feat_left:
-        st.markdown("#### 📖 Featured Read-Along Stories")
-        sc1, sc2 = st.columns(2)
-        with sc1:
-            st.markdown(
-                """
-                <div style="background:white; border-radius:20px; padding:14px; border:2px solid #fbcfe8; box-shadow:0 6px 16px rgba(0,0,0,0.06);">
-                    <div style="background:linear-gradient(135deg,#dcfce7,#bae6fd); border-radius:14px; padding:22px; text-align:center; font-size:3.2rem;">🦁🐁</div>
-                    <h4 style="margin:10px 0 4px 0; color:#0f172a;">Lion &amp; Mouse (సింహం - ఎలుక)</h4>
-                    <div style="font-size:0.82rem; color:#64748b;">Moral Story • Audio + Word Highlight</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if st.button("📖 Read Lion & Mouse", key="feat_story_1", use_container_width=True):
-                st.session_state["active_story_id"] = "te_lion_mouse"
-                st.session_state["active_screen"] = "stories_world"
-                st.rerun()
-        with sc2:
-            st.markdown(
-                """
-                <div style="background:white; border-radius:20px; padding:14px; border:2px solid #bae6fd; box-shadow:0 6px 16px rgba(0,0,0,0.06);">
-                    <div style="background:linear-gradient(135deg,#fef9c3,#bae6fd); border-radius:14px; padding:22px; text-align:center; font-size:3.2rem;">🐢🐇</div>
-                    <h4 style="margin:10px 0 4px 0; color:#0f172a;">Wise Tortoise</h4>
-                    <div style="font-size:0.82rem; color:#64748b;">English Folk Tale • Quiz Included</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if st.button("📖 Read Wise Tortoise", key="feat_story_2", use_container_width=True):
-                st.session_state["active_story_id"] = "en_wise_tortoise"
-                st.session_state["active_screen"] = "stories_world"
-                st.rerun()
-
-    with feat_right:
-        top_rec = (ai_plan.get("recommendations") or [{}])[0]
+    sc_left, sc_mid, sc_right = st.columns([0.9, 1.4, 1.25], gap="large")
+    with sc_left:
+        st.markdown(f'<div style="text-align:center;">{phone_img_html}</div>', unsafe_allow_html=True)
+    with sc_mid:
         st.markdown(
             f"""
-            <div style="background:white; border-radius:22px; overflow:hidden; border:2px solid #93c5fd; box-shadow:0 8px 20px rgba(37,99,235,0.12);">
-                <div style="background:linear-gradient(135deg,#38bdf8,#2563eb); color:white; padding:14px 18px; display:flex; align-items:center; gap:12px;">
-                    <span style="font-size:2.1rem;">🏅</span>
-                    <div>
-                        <div style="font-weight:800; font-size:1.1rem;">Today's Mission</div>
-                        <div style="font-size:0.8rem; color:#fde047;">Weekly Goal: {wg['current']} / {wg['target']} • ⭐ {ext_gam['stars']} Stars</div>
-                    </div>
-                </div>
-                <div style="padding:14px 18px; font-size:0.92rem; color:#1e293b; line-height:1.9;">
-                    <div>✅ <b>Read 1 Illustrated Story</b></div>
-                    <div>✅ <b>Learn 5 Telugu/English Letters</b></div>
-                    <div>🤖 <b>AI Pick:</b> {_html.escape(top_rec.get('title', 'Take Reading Checkup'))}</div>
+            <div style="padding:10px 4px;">
+                <h2 style="margin:0 0 8px 0; color:#1e3a8a; font-family:Fredoka,sans-serif; font-size:1.7rem; line-height:1.2;">
+                    Stay Connected<br>With <span style="color:#ec4899;">AksharaMitra</span>
+                </h2>
+                <p style="color:#475569; font-size:0.92rem; line-height:1.5;">
+                    Track reading sessions, pronunciation accuracy, earned badges, and teacher homework — all in one place.
+                </p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:8px 12px; font-size:0.82rem;"><b>Sessions:</b> {summary['sessions_started']}</div>
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:8px 12px; font-size:0.82rem;"><b>Assessments:</b> {summary['completed_assessments']}</div>
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:8px 12px; font-size:0.82rem;"><b>Badges:</b> {summary['achievements_earned']}</div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        st.progress(min(1.0, wg["current"] / max(1, wg["target"])))
-        if st.button("🎯 Open Daily Challenges", key="feat_open_dc", use_container_width=True):
-            st.session_state["active_screen"] = "daily_challenges"
+    with sc_right:
+        st.markdown(
+            """
+            <div style="background:linear-gradient(135deg,#fde047 0%,#ffd43b 100%); border-radius:24px; padding:20px 22px; box-shadow:0 12px 26px rgba(234,179,8,0.24);">
+                <h3 style="margin:0 0 6px 0; color:#1e3a8a; font-family:Fredoka,sans-serif; font-size:1.25rem;">
+                    Quick Start Your Reading Lesson
+                </h3>
+                <p style="margin:0; color:#334155; font-size:0.84rem;">Pick your class &amp; language to launch right away.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        qs_lang = st.selectbox("Language:", ["Telugu", "English"], index=0 if st.session_state.get("selected_language", "Telugu") == "Telugu" else 1, key="hs_qs_lang")
+        qs_cls = st.selectbox("Class:", ["Pre-Primary", "Nursery", "LKG", "UKG"] + [f"Class {i}" for i in range(1, 11)], index=7, key="hs_qs_cls")
+        if st.button("Start Lesson Now ➜", key="hs_qs_go", type="primary", use_container_width=True):
+            st.session_state["selected_language"] = qs_lang
+            st.session_state["selected_grade"] = qs_cls
+            st.session_state["active_screen"] = "bilingual_library"
             st.rerun()
 
     st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("#### 🗺️ 6-Stage Learning Roadmap (అక్షరాల నుండి కథల వరకు)")
-    roadmap = learn_engine.get_six_stage_roadmap_status(student["student_id"])
-    rm_cols = st.columns(6)
-    for rmi, stg in enumerate(roadmap):
-        with rm_cols[rmi]:
-            bg = "#dcfce7" if stg["completed"] else ("#ffffff" if stg["unlocked"] else "#f1f5f9")
-            bd = "#10b981" if stg["completed"] else ("#3b82f6" if stg["unlocked"] else "#cbd5e1")
-            badge = "✅" if stg["completed"] else ("⚡" if stg["unlocked"] else "🔒")
-            st.markdown(
-                f"""
-                <div style="background:{bg}; border:2px solid {bd}; border-radius:16px; padding:10px; text-align:center; margin-bottom:6px;">
-                  <div style="font-size:1.4rem;">{badge} {stg['icon']}</div>
-                  <div style="font-weight:800; font-size:0.82rem; color:#1e3a8a;">Stage {stg['stage']}: {stg['title']}</div>
-                  <div style="font-size:0.7rem; color:#475569;">{stg['desc']}</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            if stg["unlocked"]:
-                if st.button("Open", key=f"rm_go_{stg['stage']}", use_container_width=True):
-                    st.session_state["active_screen"] = stg["screen"]
-                    st.rerun()
 
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("#### Your Reading Overview")
