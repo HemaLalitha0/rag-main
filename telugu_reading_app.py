@@ -76,101 +76,110 @@ def inject_custom_styles():
         /* Google Fonts Import for English & Telugu */
         @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Noto+Sans+Telugu:wght@400;500;700;800&display=swap');
 
-        /* Root Variables - Concept 1 Rainbow Storybook World */
+        /* Root Variables - TeluguKids Stories Inspired Design System */
         :root {
-            --gov-blue: #e11d48;
-            --gov-navy: #881337;
-            --gov-teal: #10b981;
-            --gov-green: #10b981;
-            --gov-bg: #fffbeb;
-            --gov-card-border: #fda4af;
+            --gov-blue: #00a8e8;
+            --gov-navy: #0f172a;
+            --gov-teal: #22c55e;
+            --gov-green: #22c55e;
+            --gov-bg: #ffffff;
+            --gov-card-border: #e2e8f0;
             --text-dark: #0f172a;
             --text-muted: #475569;
         }
 
-        /* Rainbow Storybook Background Canvas (Concept 1 Approved) */
+        /* Clean White Canvas like TeluguKids Stories */
         .stApp {
-            background: linear-gradient(180deg, #fff1f2 0%, #fffbeb 48%, #f0fdf4 100%) !important;
+            background: #ffffff !important;
         }
-        /* Colorful Kid-Friendly Left Sidebar (Rainbow Storybook) */
+        /* Clean Light Sidebar matching TeluguKids Stories Sky/Green accents */
         section[data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #fff1f2 0%, #fffbeb 58%, #ecfdf5 100%) !important;
-            border-right: 3px solid #fda4af !important;
+            background: #f8fafc !important;
+            border-right: 3px solid #84cc16 !important;
         }
         section[data-testid="stSidebar"] .stButton > button {
-            border-radius: 16px !important;
-            font-weight: 800 !important;
-            border: 2px solid #fecdd3 !important;
+            border-radius: 12px !important;
+            font-weight: 700 !important;
+            border: 1.5px solid #cbd5e1 !important;
             background: #ffffff !important;
-            color: #1e293b !important;
-            box-shadow: 0 3px 0 rgba(225, 29, 72, 0.12) !important;
+            color: #0f172a !important;
+            box-shadow: none !important;
         }
         section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
-            background: linear-gradient(90deg, #f43f5e 0%, #f97316 100%) !important;
+            background: #00a8e8 !important;
             color: #ffffff !important;
-            border-color: #e11d48 !important;
-            box-shadow: 0 4px 0 #be123c !important;
+            border-color: #0284c7 !important;
         }
-        /* Floating White Pill Top Nav Bar (Guaranteed .st-key-* selectors in Streamlit 1.56) */
+        /* Lime-Green Top Navigation Bar (TeluguKids Stories Header Style) */
         .st-key-c1_pill_nav {
-            background: #ffffff;
-            border-radius: 999px;
-            padding: 8px 20px;
-            box-shadow: 0 8px 24px rgba(244, 63, 94, 0.14);
-            margin-bottom: 14px;
-            border: 2px solid #fecdd3;
+            background: linear-gradient(90deg, #84cc16 0%, #a3e635 55%, #bef264 100%);
+            border-radius: 16px;
+            padding: 10px 20px;
+            box-shadow: 0 4px 14px rgba(101, 163, 13, 0.18);
+            margin-bottom: 12px;
+            border: none;
         }
         .st-key-c1_pill_nav button {
-            border-radius: 999px !important;
-            color: #ffffff !important;
-            border: none !important;
+            border-radius: 10px !important;
+            background: transparent !important;
+            color: #0f172a !important;
+            border: 1.5px solid rgba(15,23,42,0.14) !important;
             font-weight: 800 !important;
-            padding: 6px 10px !important;
-            box-shadow: 0 3px 0 rgba(15,23,42,0.16) !important;
+            padding: 6px 8px !important;
+            box-shadow: none !important;
         }
-        .st-key-top_pill_student_dashboard button { background: #f43f5e !important; }
-        .st-key-top_pill_akshara_phonics_lab button { background: #f97316 !important; }
-        .st-key-top_pill_stories_world button { background: #10b981 !important; }
-        .st-key-top_pill_learning_games button { background: #3b82f6 !important; }
-        .st-key-top_pill_music_rhymes button { background: #8b5cf6 !important; }
-        .st-key-top_pill_teacher_dashboard button { background: #0f172a !important; }
-        .st-key-top_pill_parent_dashboard button { background: #0d9488 !important; }
-        .st-key-top_pill_help_guide button { background: #ec4899 !important; }
+        .st-key-c1_pill_nav button:hover {
+            background: #ffffff !important;
+            color: #0f172a !important;
+        }
 
-        /* Hero Banner Box (Rainbow Storybook Gradient) */
+        /* Golden-Yellow Hero Banner (TeluguKids Stories Hero Style) */
         .st-key-c1_hero_box {
-            background: linear-gradient(135deg, #f43f5e 0%, #f97316 55%, #f59e0b 100%) !important;
-            border-radius: 26px !important;
-            padding: 22px 28px !important;
-            box-shadow: 0 12px 28px rgba(244, 63, 94, 0.22) !important;
-            margin-bottom: 16px !important;
+            background: #facc15 !important;
+            border-radius: 18px !important;
+            padding: 24px 30px !important;
+            box-shadow: 0 6px 18px rgba(234, 179, 8, 0.22) !important;
+            margin-bottom: 20px !important;
         }
         .st-key-c1_hero_box button {
-            background: #ffffff !important;
-            color: #e11d48 !important;
+            background: #0f172a !important;
+            color: #ffffff !important;
             border: none !important;
             border-radius: 999px !important;
             padding: 10px 18px !important;
-            font-size: 0.96rem !important;
+            font-size: 0.94rem !important;
             font-weight: 800 !important;
-            box-shadow: 0 4px 0 rgba(136, 19, 55, 0.24) !important;
+            box-shadow: 0 3px 0 rgba(0,0,0,0.2) !important;
         }
 
-        /* 5 Pastel Rainbow Storybook Category Cards */
+        /* 4 Circular Colorful Category Buttons + 3 Education Cards */
         .st-key-c1_cat_cards button {
-            min-height: 112px !important;
-            border-radius: 22px !important;
+            min-height: 98px !important;
+            border-radius: 18px !important;
             color: #0f172a !important;
-            font-size: 1.02rem !important;
+            font-size: 0.98rem !important;
             font-weight: 800 !important;
             white-space: pre-line !important;
             line-height: 1.35 !important;
+            background: #ffffff !important;
+            border: 2px solid #e2e8f0 !important;
         }
-        .st-key-c1_cat_0 button { background: #ffe4e6 !important; border: 2px solid #fb7185 !important; box-shadow: 0 5px 0 #fb7185 !important; }
-        .st-key-c1_cat_1 button { background: #fef3c7 !important; border: 2px solid #fbbf24 !important; box-shadow: 0 5px 0 #f59e0b !important; }
-        .st-key-c1_cat_2 button { background: #dcfce7 !important; border: 2px solid #34d399 !important; box-shadow: 0 5px 0 #10b981 !important; }
-        .st-key-c1_cat_3 button { background: #e0f2fe !important; border: 2px solid #38bdf8 !important; box-shadow: 0 5px 0 #0284c7 !important; }
-        .st-key-c1_cat_4 button { background: #f3e8ff !important; border: 2px solid #a78bfa !important; box-shadow: 0 5px 0 #8b5cf6 !important; }
+        .st-key-c1_cat_0 button { border-top: 6px solid #00a8e8 !important; }
+        .st-key-c1_cat_1 button { border-top: 6px solid #ec4899 !important; }
+        .st-key-c1_cat_2 button { border-top: 6px solid #22c55e !important; }
+        .st-key-c1_cat_3 button { border-top: 6px solid #f59e0b !important; }
+        .st-key-c1_cat_4 button { border-top: 6px solid #8b5cf6 !important; }
+
+        /* Bright Sky-Blue "Education." Section */
+        .st-key-tks_edu_section {
+            background: #00a8e8 !important;
+            border-radius: 20px !important;
+            padding: 24px 26px !important;
+            margin: 16px 0 !important;
+        }
+        .st-key-tks_edu_btn_0 button { background: #ea580c !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_1 button { background: #22c55e !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_2 button { background: #f59e0b !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
 
         /* Global Typography */
         html, body, [class*="css"] {
@@ -858,14 +867,14 @@ def render_student_dashboard():
             st.markdown(
                 f"""
                 <div>
-                    <span style="background: #fde047; color: #713f12; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
+                    <span style="background: #ffffff; color: #0f172a; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
                         ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
                     </span>
-                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.2rem; line-height: 1.15;">
-                        Rainbow Storybook Learning World
+                    <h1 style="margin: 10px 0 6px 0; color: #0f172a; font-size: 2.3rem; line-height: 1.15;">
+                        Learn Telugu &amp; English
                     </h1>
-                    <p style="margin: 0 0 12px 0; color: #fef3c7; font-size: 1.02rem; font-weight: 600;">
-                        Bilingual Telugu &amp; English Platform • Nursery–Class 10 • Email: {safe_email}
+                    <p style="margin: 0 0 12px 0; color: #1e293b; font-size: 1.02rem; font-weight: 600;">
+                        Stories, Letters, Phonics, Rhymes, Games &amp; AI Reading • Email: {safe_email}
                     </p>
                 </div>
                 """,
@@ -908,7 +917,44 @@ def render_student_dashboard():
             "Your reading journey starts here! Complete your first reading activity to see your progress and achievements."
         )
 
-    # 5 Chunky Colorful 3D Category Cards (Concept 1 exact layout)
+    # TeluguKids Stories Inspired "Education." Bright Sky-Blue Section (#00a8e8)
+    with st.container(key="tks_edu_section"):
+        st.markdown(
+            """
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
+              <h2 style="margin:0; color:#ffffff; font-size:2rem;">Education.</h2>
+              <div style="color:#e0f2fe; font-size:0.95rem; font-weight:600;">
+                Telugu &amp; English learning is easy and fun — letters, grammar, stories, rhymes &amp; AI reading!
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        ed1, ed2, ed3 = st.columns(3, gap="medium")
+        edu_cards = [
+            ("10+ LESSONS • Fun & Creative", "Telugu & English Languages", "Learn Telugu Achulu, Hallulu, Guninthalu, Grammar & English A–Z, Phonics!", "#ea580c", "akshara_phonics_lab", "GET STARTED ➜"),
+            ("7+ GAMES • Interactive", "Phonics, Tracing & Games", "Practice letter tracing with stroke scoring, Sound Blending, Memory Match & Riddles!", "#22c55e", "learning_games", "GET STARTED ➜"),
+            ("MULTI-PAGE • Audio & AI", "Stories, Rhymes & Reading", "Read illustrated Moral & Panchatantra books, sing rhymes & take AI Reading Checkups!", "#f59e0b", "stories_world", "GET STARTED ➜"),
+        ]
+        for idx, (badge, title, desc, bg, scr, cta) in enumerate(edu_cards):
+            with (ed1, ed2, ed3)[idx]:
+                st.markdown(
+                    f"""
+                    <div style="background:{bg}; color:#ffffff; border-radius:20px; padding:18px; min-height:175px; box-shadow:0 8px 18px rgba(0,0,0,0.14);">
+                      <span style="background:#ffffff; color:#0f172a; padding:4px 10px; border-radius:999px; font-size:0.72rem; font-weight:800;">{badge}</span>
+                      <h3 style="margin:12px 0 6px 0; color:#ffffff; font-size:1.25rem;">{title}</h3>
+                      <p style="margin:0; color:rgba(255,255,255,0.92); font-size:0.88rem; line-height:1.5;">{desc}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                with st.container(key=f"tks_edu_btn_{idx}"):
+                    if st.button(cta, key=f"tks_edu_go_{idx}", use_container_width=True):
+                        st.session_state["active_screen"] = scr
+                        st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    # 5 Chunky Category Cards (4 Circular-Inspired + AI Reading)
     with st.container(key="c1_cat_cards"):
         cat_cols = st.columns(5)
         cat_cards = [
@@ -3167,15 +3213,16 @@ def render_parent_dashboard():
 # 9. FOOTER & MAIN ORCHESTRATOR
 # ============================================================================
 def render_footer():
-    """Render consistent SHR Trinity | AksharaMitra footer."""
+    """Render TeluguKids Stories inspired Sky-Blue Footer (#00a8e8)."""
     st.markdown(
         """
-        <div style="margin-top: 36px; padding: 16px 24px; background: #ffffff; border: 1px solid #e2e8f0; border-top: 3px solid #1e40af; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: 0.84rem; color: #475569;">
+        <div style="margin-top: 36px; padding: 22px 26px; background: #00a8e8; color: #ffffff; border-radius: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.88rem;">
             <div>
-                <b style="color: #1e3a8a;">SHR Trinity | AksharaMitra (అక్షరమిత్ర)</b> — AI-Powered Bilingual Reading Intelligence &amp; Personalized Learning Platform
+                <b style="font-size: 1.1rem; color: #ffffff;">📖 AksharaMitra (అక్షరమిత్ర) — SHR Trinity</b><br>
+                <span style="color: #e0f2fe;">Multilingual Telugu &amp; English Learning Platform (Nursery – Class 10)</span>
             </div>
-            <div style="color: #0d9488; font-weight: 600;">
-                Every Child Heard. Every Reader Empowered. • ప్రతి చిన్నారి స్వరం వినిపించాలి • ప్రతి చదువు మెరుగుపడాలి
+            <div style="color: #fef08a; font-weight: 700;">
+                Every Child Heard. Every Reader Empowered. • ప్రతి చిన్నారి స్వరం వినిపించాలి
             </div>
         </div>
         """,
