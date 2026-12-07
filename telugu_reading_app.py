@@ -76,47 +76,49 @@ def inject_custom_styles():
         /* Google Fonts Import for English & Telugu */
         @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Noto+Sans+Telugu:wght@400;500;700;800&display=swap');
 
-        /* Root Variables - Concept 1 Sunshine Storytelling World */
+        /* Root Variables - Concept 1 Rainbow Storybook World */
         :root {
-            --gov-blue: #2563eb;
-            --gov-navy: #1e3a8a;
-            --gov-teal: #14b8a6;
+            --gov-blue: #e11d48;
+            --gov-navy: #881337;
+            --gov-teal: #10b981;
             --gov-green: #10b981;
-            --gov-bg: #f0f9ff;
-            --gov-card-border: #bae6fd;
+            --gov-bg: #fffbeb;
+            --gov-card-border: #fda4af;
             --text-dark: #0f172a;
             --text-muted: #475569;
         }
 
-        /* Sunshine Background Canvas (Concept 1) */
+        /* Rainbow Storybook Background Canvas (Concept 1 Approved) */
         .stApp {
-            background: linear-gradient(120deg, #bae6fd 0%, #f0f9ff 35%, #fefce8 68%, #fde68a 100%) !important;
+            background: linear-gradient(180deg, #fff1f2 0%, #fffbeb 48%, #f0fdf4 100%) !important;
         }
-        /* Colorful Kid-Friendly Left Sidebar (Concept 1) */
+        /* Colorful Kid-Friendly Left Sidebar (Rainbow Storybook) */
         section[data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #e0f2fe 0%, #fefce8 60%, #dcfce7 100%) !important;
-            border-right: 3px solid #7dd3fc !important;
+            background: linear-gradient(180deg, #fff1f2 0%, #fffbeb 58%, #ecfdf5 100%) !important;
+            border-right: 3px solid #fda4af !important;
         }
         section[data-testid="stSidebar"] .stButton > button {
             border-radius: 16px !important;
             font-weight: 800 !important;
-            border: 2px solid #bae6fd !important;
-            box-shadow: 0 3px 0 rgba(14, 116, 144, 0.14) !important;
+            border: 2px solid #fecdd3 !important;
+            background: #ffffff !important;
+            color: #1e293b !important;
+            box-shadow: 0 3px 0 rgba(225, 29, 72, 0.12) !important;
         }
         section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
-            background: linear-gradient(90deg, #2563eb 0%, #3b82f6 100%) !important;
+            background: linear-gradient(90deg, #f43f5e 0%, #f97316 100%) !important;
             color: #ffffff !important;
-            border-color: #1d4ed8 !important;
-            box-shadow: 0 4px 0 #1e40af !important;
+            border-color: #e11d48 !important;
+            box-shadow: 0 4px 0 #be123c !important;
         }
-        /* Floating White Pill Top Nav Bar (Concept 1) */
+        /* Floating White Pill Top Nav Bar (Rainbow Storybook) */
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) {
             background: #ffffff;
             border-radius: 999px;
             padding: 8px 20px;
-            box-shadow: 0 8px 24px rgba(14, 116, 144, 0.14);
-            margin-bottom: 16px;
-            border: 2px solid #e0f2fe;
+            box-shadow: 0 8px 24px rgba(244, 63, 94, 0.12);
+            margin-bottom: 14px;
+            border: 2px solid #fecdd3;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] {
             align-items: center !important;
@@ -129,63 +131,56 @@ def inject_custom_styles():
             padding: 6px 10px !important;
             box-shadow: 0 3px 0 rgba(15,23,42,0.16) !important;
         }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button { background: #3b82f6 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button { background: #f87171 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button { background: #f59e0b !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button { background: #10b981 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button { background: #f43f5e !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button { background: #f97316 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button { background: #10b981 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button { background: #3b82f6 !important; }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(6) button { background: #8b5cf6 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(7) button { background: #f97316 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(7) button { background: #0f172a !important; }
 
-        /* Hero Banner Box (Concept 1) */
+        /* Hero Banner Box (Rainbow Storybook Gradient) */
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) {
-            background: linear-gradient(135deg, #38bdf8 0%, #2563eb 65%, #3b82f6 100%) !important;
+            background: linear-gradient(135deg, #f43f5e 0%, #f97316 55%, #f59e0b 100%) !important;
             border-radius: 26px !important;
             padding: 22px 28px !important;
-            box-shadow: 0 12px 28px rgba(37,99,235,0.22) !important;
+            box-shadow: 0 12px 28px rgba(244, 63, 94, 0.22) !important;
             margin-bottom: 16px !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) button {
-            background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%) !important;
-            color: #ffffff !important;
+            background: #ffffff !important;
+            color: #e11d48 !important;
             border: none !important;
             border-radius: 999px !important;
-            padding: 12px 22px !important;
-            font-size: 1rem !important;
+            padding: 10px 18px !important;
+            font-size: 0.96rem !important;
             font-weight: 800 !important;
-            box-shadow: 0 5px 0 #9a3412 !important;
+            box-shadow: 0 4px 0 rgba(136, 19, 55, 0.24) !important;
         }
 
-        /* 5 Chunky 3D Colorful Category Cards (Concept 1) */
+        /* 5 Pastel Rainbow Storybook Category Cards */
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) button {
-            min-height: 118px !important;
+            min-height: 112px !important;
             border-radius: 22px !important;
-            color: #ffffff !important;
-            border: none !important;
-            font-size: 1.05rem !important;
+            color: #0f172a !important;
+            font-size: 1.02rem !important;
             font-weight: 800 !important;
             white-space: pre-line !important;
             line-height: 1.35 !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(1) button {
-            background: linear-gradient(180deg, #ff7e79 0%, #f87171 100%) !important;
-            box-shadow: 0 6px 0 #dc2626 !important;
+            background: #ffe4e6 !important; border: 2px solid #fb7185 !important; box-shadow: 0 5px 0 #fb7185 !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button {
-            background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%) !important;
-            box-shadow: 0 6px 0 #d97706 !important;
-            color: #451a03 !important;
+            background: #fef3c7 !important; border: 2px solid #fbbf24 !important; box-shadow: 0 5px 0 #f59e0b !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button {
-            background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%) !important;
-            box-shadow: 0 6px 0 #059669 !important;
+            background: #dcfce7 !important; border: 2px solid #34d399 !important; box-shadow: 0 5px 0 #10b981 !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button {
-            background: linear-gradient(180deg, #c084fc 0%, #8b5cf6 100%) !important;
-            box-shadow: 0 6px 0 #6d28d9 !important;
+            background: #e0f2fe !important; border: 2px solid #38bdf8 !important; box-shadow: 0 5px 0 #0284c7 !important;
         }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button {
-            background: linear-gradient(180deg, #fdba74 0%, #f97316 100%) !important;
-            box-shadow: 0 6px 0 #c2410c !important;
+            background: #f3e8ff !important; border: 2px solid #a78bfa !important; box-shadow: 0 5px 0 #8b5cf6 !important;
         }
 
         /* Global Typography */
@@ -672,16 +667,30 @@ def render_header():
                     st.session_state["active_screen"] = scr
                     st.rerun()
 
-    # Global Bilingual Search Bar (Stories, Letters, Grammar, Rhymes)
-    gs_col1, gs_col2, gs_col3 = st.columns([2.6, 1, 1])
+    # Global Multilingual Search & Language/Grade Personalization Bar
+    all_grades = ["Nursery", "LKG", "UKG"] + [f"Class {i}" for i in range(1, 11)]
+    curr_g = st.session_state.get("selected_grade", "Class 4")
+    if curr_g not in all_grades:
+        curr_g = "Class 4"
+
+    gs_col1, gs_col2, gs_col3, gs_col4 = st.columns([2.2, 0.95, 1.05, 0.95])
     with gs_col1:
         g_query = st.text_input("🔍 Search AksharaMitra:", placeholder="Search Telugu & English stories, letters, grammar, rhymes...", key="global_search_q", label_visibility="collapsed")
     with gs_col2:
-        g_lang_f = st.selectbox("Lang", ["All", "Telugu", "English"], key="global_search_lang", label_visibility="collapsed")
+        chosen_global_lang = st.selectbox("🌐 Language", ["Telugu", "English"], index=0 if st.session_state.get("selected_language", "Telugu") == "Telugu" else 1, key="global_hdr_lang", label_visibility="collapsed")
+        if chosen_global_lang != st.session_state.get("selected_language"):
+            st.session_state["selected_language"] = chosen_global_lang
+            st.rerun()
     with gs_col3:
+        chosen_global_grade = st.selectbox("🎓 Class", all_grades, index=all_grades.index(curr_g), key="global_hdr_grade", label_visibility="collapsed")
+        if chosen_global_grade != st.session_state.get("selected_grade"):
+            st.session_state["selected_grade"] = chosen_global_grade
+            st.session_state["selected_difficulty"] = "Beginner" if chosen_global_grade in ("Nursery", "LKG", "UKG", "Class 1", "Class 2", "Class 3") else ("Intermediate" if chosen_global_grade in ("Class 4", "Class 5", "Class 6", "Class 7") else "Advanced")
+            st.rerun()
+    with gs_col4:
         g_cat_f = st.selectbox("Category", ["All", "Stories", "Letters", "Grammar", "Rhymes"], key="global_search_cat", label_visibility="collapsed")
     if g_query.strip():
-        g_hits = learn_engine.global_search_content(g_query, language_filter=g_lang_f, category_filter=g_cat_f)
+        g_hits = learn_engine.global_search_content(g_query, language_filter="All", category_filter=g_cat_f)
         if not g_hits:
             st.caption("No matching lessons or stories found.")
         else:
@@ -858,11 +867,11 @@ def render_student_dashboard():
                     <span style="background: #fde047; color: #713f12; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
                         ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
                     </span>
-                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.3rem; line-height: 1.15;">
-                        Sunshine Storytelling World
+                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.2rem; line-height: 1.15;">
+                        Rainbow Storybook Learning World
                     </h1>
-                    <p style="margin: 0 0 12px 0; color: #e0f2fe; font-size: 1.02rem; font-weight: 600;">
-                        Bilingual Telugu &amp; English Adventures • Email: {safe_email}
+                    <p style="margin: 0 0 12px 0; color: #fef3c7; font-size: 1.02rem; font-weight: 600;">
+                        Bilingual Telugu &amp; English Platform • Nursery–Class 10 • Email: {safe_email}
                     </p>
                 </div>
                 """,
@@ -1141,13 +1150,16 @@ def render_student_dashboard():
     col_setup1, col_setup2 = st.columns([1, 1], gap="large")
 
     with col_setup1:
-        st.markdown("#### 1️⃣ Select Grade (తరగతి)")
-        grades = [f"Class {i}" for i in range(1, 11)]
+        st.markdown("#### 1️⃣ Select Class / Grade (తరగతి)")
+        grades = ["Nursery", "LKG", "UKG"] + [f"Class {i}" for i in range(1, 11)]
+        curr_grade_val = st.session_state["selected_grade"]
+        if curr_grade_val not in grades:
+            curr_grade_val = "Class 4"
         selected_grade = st.select_slider(
-            "Grade Selection (Classes 1 to 10):",
+            "Grade Selection (Pre-Primary Nursery–UKG to Class 10):",
             options=grades,
-            value=st.session_state["selected_grade"],
-            help="Choose the student's current grade band to personalize vocabulary and passage length.",
+            value=curr_grade_val,
+            help="Personalizes Telugu & English passages, stories, and games for Pre-Primary, Primary (1–5), Middle (6–8), and High (9–10).",
         )
         st.session_state["selected_grade"] = selected_grade
 
@@ -1314,16 +1326,16 @@ def render_reading_assessment():
 
     st.markdown(
         f"""
-        <div style="background: linear-gradient(90deg, #eff6ff 0%, #f0fdf4 100%); border: 1px solid #bfdbfe; border-radius: 14px; padding: 16px 22px; margin-bottom: 16px;">
+        <div style="background: linear-gradient(135deg, #fff1f2 0%, #fef3c7 50%, #ecfdf5 100%); border: 2px solid #fda4af; border-radius: 22px; padding: 18px 24px; margin-bottom: 16px; box-shadow: 0 6px 16px rgba(244,63,94,0.10);">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
                 <div>
-                    <span class="status-pill status-proficient">{passage.get('grade_band', passage.get('grade', 'Classes 1–10'))}</span>
-                    <h2 style="margin: 6px 0 2px 0; color: #1e3a8a; font-size: 1.45rem;">{passage['title']}</h2>
-                    <p style="margin: 0; color: #64748b; font-size: 0.92rem;">{passage['subtitle']}</p>
+                    <span class="status-pill status-proficient">{passage.get('grade_band', passage.get('grade', 'Nursery–Class 10'))}</span>
+                    <h2 style="margin: 6px 0 2px 0; color: #881337; font-size: 1.5rem;">🎙️ {passage['title']}</h2>
+                    <p style="margin: 0; color: #475569; font-size: 0.92rem;">{passage['subtitle']}</p>
                 </div>
                 <div style="text-align: right;">
                     <div style="font-size: 0.85rem; color: #64748b;">Target Benchmark Pace</div>
-                    <div style="font-size: 1.35rem; font-weight: 800; color: #0d9488;">{passage['target_wpm']} Words/Min</div>
+                    <div style="font-size: 1.35rem; font-weight: 800; color: #e11d48;">{passage['target_wpm']} Words/Min</div>
                 </div>
             </div>
         </div>
@@ -2643,10 +2655,10 @@ def render_akshara_phonics_lab():
     """Render Modules 2, 3, 7, 9: Telugu Akshara Intelligence, English Phonics, Pronunciation Coach & Virtual Keyboard."""
     st.markdown(
         """
-        <div style="background: linear-gradient(90deg, #1e3a8a 0%, #4338ca 55%, #0d9488 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🔤 Telugu Akshara Intelligence, English Phonics & Virtual Keyboard Lab</h2>
-            <p style="margin: 4px 0 0 0; color: #e0e7ff; font-size: 0.9rem;">
-                Interactive Achulu, Hallulu, Mahapranalu, Guninthalu, Ottulu/Vattulu, English Sound Blending, AI Pronunciation Coach & Unicode Keyboard
+        <div style="background: linear-gradient(135deg, #f43f5e 0%, #f97316 55%, #f59e0b 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 8px 20px rgba(244,63,94,0.18);">
+            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🔤 Telugu &amp; English Akshara, Phonics &amp; Tracing Lab</h2>
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
+                Equal Bilingual Experience: Telugu Achulu, Hallulu, Guninthalu &amp; Ottulu + English A–Z, Sound Blending, AI Coach &amp; Virtual Keyboard
             </p>
         </div>
         """,
@@ -2875,10 +2887,10 @@ def render_bilingual_library():
 
     st.markdown(
         """
-        <div style="background: linear-gradient(90deg, #0f172a 0%, #1e40af 55%, #047857 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">📚 Bilingual Reading Library (Classes 1–10), Comprehension & AI Companion</h2>
+        <div style="background: linear-gradient(135deg, #10b981 0%, #0284c7 55%, #6366f1 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 8px 20px rgba(16,185,129,0.18);">
+            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">📚 Bilingual Reading Library (Nursery–Class 10), Quiz &amp; AI Companion</h2>
             <p style="margin: 4px 0 0 0; color: #e0f2fe; font-size: 0.9rem;">
-                Curated Telugu & English Stories, Poems, Science Lessons, Interactive Quizzes, and Your AI Reading Friend
+                Curated Telugu &amp; English Stories, Poems, Science Lessons, Interactive Quizzes, and Your AI Reading Friend
             </p>
         </div>
         """,
@@ -3037,9 +3049,9 @@ def render_parent_dashboard():
 
     st.markdown(
         f"""
-        <div style="background: linear-gradient(90deg, #1e3a8a 0%, #0d9488 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
+        <div style="background: linear-gradient(135deg, #f43f5e 0%, #8b5cf6 55%, #0ea5e9 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 8px 20px rgba(139,92,246,0.18);">
             <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">👪 Parent Progress Portal & Offline Reading Mode (తల్లిదండ్రుల వేదిక)</h2>
-            <p style="margin: 4px 0 0 0; color: #e0f2fe; font-size: 0.9rem;">
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
                 Learner: <b>{safe_name}</b> ({safe_email}) &bull; {_html.escape(student['grade'])}
             </p>
         </div>
