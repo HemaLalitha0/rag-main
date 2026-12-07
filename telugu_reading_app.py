@@ -21,6 +21,7 @@ import akshara_curriculum_data as curr_data
 import akshara_learning_engine as learn_engine
 import akshara_ui_components as ui_comp
 import akshara_voice_config as voice_cfg
+import akshara_design_system as ds
 
 
 def get_aksharamitra_robot_logo_b64() -> str:
@@ -76,110 +77,119 @@ def inject_custom_styles():
         /* Google Fonts Import for English & Telugu */
         @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Noto+Sans+Telugu:wght@400;500;700;800&display=swap');
 
-        /* Root Variables - TeluguKids Stories Inspired Design System */
+        /* Root Variables - Concept 2: Premium Interactive Kids Academy */
         :root {
-            --gov-blue: #00a8e8;
-            --gov-navy: #0f172a;
-            --gov-teal: #22c55e;
-            --gov-green: #22c55e;
-            --gov-bg: #ffffff;
-            --gov-card-border: #e2e8f0;
+            --gov-blue: #6d28d9;
+            --gov-navy: #312e81;
+            --gov-teal: #ec4899;
+            --gov-green: #10b981;
+            --gov-bg: #f5f3ff;
+            --gov-card-border: #ddd6fe;
             --text-dark: #0f172a;
             --text-muted: #475569;
         }
 
-        /* Clean White Canvas like TeluguKids Stories */
+        /* Concept 2 Soft Lavender-to-Sky Canvas */
         .stApp {
-            background: #ffffff !important;
+            background: linear-gradient(180deg, #ede9fe 0%, #f8fafc 52%, #e0f2fe 100%) !important;
         }
-        /* Clean Light Sidebar matching TeluguKids Stories Sky/Green accents */
+        /* Concept 2 Kids Academy Sidebar */
         section[data-testid="stSidebar"] {
-            background: #f8fafc !important;
-            border-right: 3px solid #84cc16 !important;
+            background: linear-gradient(180deg, #ede9fe 0%, #ffffff 55%, #fce7f3 100%) !important;
+            border-right: 3px solid #c4b5fd !important;
         }
         section[data-testid="stSidebar"] .stButton > button {
-            border-radius: 12px !important;
-            font-weight: 700 !important;
-            border: 1.5px solid #cbd5e1 !important;
+            border-radius: 16px !important;
+            font-weight: 800 !important;
+            border: 2px solid #ddd6fe !important;
             background: #ffffff !important;
-            color: #0f172a !important;
-            box-shadow: none !important;
+            color: #312e81 !important;
+            box-shadow: 0 3px 0 rgba(109, 40, 217, 0.12) !important;
         }
         section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
-            background: #00a8e8 !important;
+            background: linear-gradient(90deg, #6d28d9 0%, #ec4899 100%) !important;
             color: #ffffff !important;
-            border-color: #0284c7 !important;
+            border-color: #6d28d9 !important;
+            box-shadow: 0 4px 0 #312e81 !important;
         }
-        /* Lime-Green Top Navigation Bar (TeluguKids Stories Header Style) */
+        /* Berry Indigo Top Navigation Bar (#312e81) */
         .st-key-c1_pill_nav {
-            background: linear-gradient(90deg, #84cc16 0%, #a3e635 55%, #bef264 100%);
-            border-radius: 16px;
+            background: #312e81;
+            border-radius: 22px;
             padding: 10px 20px;
-            box-shadow: 0 4px 14px rgba(101, 163, 13, 0.18);
-            margin-bottom: 12px;
-            border: none;
+            box-shadow: 0 8px 24px rgba(49, 46, 129, 0.24);
+            margin-bottom: 14px;
+            border: 2px solid #4f46e5;
         }
         .st-key-c1_pill_nav button {
-            border-radius: 10px !important;
-            background: transparent !important;
-            color: #0f172a !important;
-            border: 1.5px solid rgba(15,23,42,0.14) !important;
+            border-radius: 999px !important;
+            color: #ffffff !important;
+            border: none !important;
             font-weight: 800 !important;
-            padding: 6px 8px !important;
-            box-shadow: none !important;
+            padding: 6px 10px !important;
+            box-shadow: 0 3px 0 rgba(15,23,42,0.22) !important;
         }
-        .st-key-c1_pill_nav button:hover {
-            background: #ffffff !important;
-            color: #0f172a !important;
-        }
+        .st-key-top_pill_student_dashboard button { background: #6d28d9 !important; }
+        .st-key-top_pill_akshara_phonics_lab button { background: #ec4899 !important; }
+        .st-key-top_pill_stories_world button { background: #0ea5e9 !important; }
+        .st-key-top_pill_learning_games button { background: #10b981 !important; }
+        .st-key-top_pill_music_rhymes button { background: #8b5cf6 !important; }
+        .st-key-top_pill_teacher_dashboard button { background: #f59e0b !important; color: #1e1b4b !important; }
+        .st-key-top_pill_parent_dashboard button { background: #14b8a6 !important; }
+        .st-key-top_pill_help_guide button { background: #db2777 !important; }
 
-        /* Golden-Yellow Hero Banner (TeluguKids Stories Hero Style) */
+        /* Hero Banner Box (Concept 2 Purple-to-Pink 3D Gradient) */
         .st-key-c1_hero_box {
-            background: #facc15 !important;
-            border-radius: 18px !important;
+            background: linear-gradient(135deg, #6d28d9 0%, #9333ea 50%, #ec4899 100%) !important;
+            border-radius: 26px !important;
             padding: 24px 30px !important;
-            box-shadow: 0 6px 18px rgba(234, 179, 8, 0.22) !important;
-            margin-bottom: 20px !important;
+            box-shadow: 0 12px 28px rgba(109, 40, 217, 0.26) !important;
+            margin-bottom: 18px !important;
         }
         .st-key-c1_hero_box button {
-            background: #0f172a !important;
-            color: #ffffff !important;
+            background: #fde047 !important;
+            color: #312e81 !important;
             border: none !important;
             border-radius: 999px !important;
             padding: 10px 18px !important;
-            font-size: 0.94rem !important;
+            font-size: 0.96rem !important;
             font-weight: 800 !important;
-            box-shadow: 0 3px 0 rgba(0,0,0,0.2) !important;
+            box-shadow: 0 4px 0 #ca8a04 !important;
         }
 
-        /* 4 Circular Colorful Category Buttons + 3 Education Cards */
+        /* 5 Crisp White 3D Academy Category Cards */
         .st-key-c1_cat_cards button {
-            min-height: 98px !important;
-            border-radius: 18px !important;
-            color: #0f172a !important;
-            font-size: 0.98rem !important;
+            min-height: 112px !important;
+            border-radius: 22px !important;
+            color: #312e81 !important;
+            font-size: 1.02rem !important;
             font-weight: 800 !important;
             white-space: pre-line !important;
             line-height: 1.35 !important;
             background: #ffffff !important;
-            border: 2px solid #e2e8f0 !important;
         }
-        .st-key-c1_cat_0 button { border-top: 6px solid #00a8e8 !important; }
-        .st-key-c1_cat_1 button { border-top: 6px solid #ec4899 !important; }
-        .st-key-c1_cat_2 button { border-top: 6px solid #22c55e !important; }
-        .st-key-c1_cat_3 button { border-top: 6px solid #f59e0b !important; }
-        .st-key-c1_cat_4 button { border-top: 6px solid #8b5cf6 !important; }
+        .st-key-c1_cat_0 button { border: 2px solid #c4b5fd !important; border-top: 6px solid #6d28d9 !important; box-shadow: 0 6px 16px rgba(109,40,217,0.12) !important; }
+        .st-key-c1_cat_1 button { border: 2px solid #fbcfe8 !important; border-top: 6px solid #ec4899 !important; box-shadow: 0 6px 16px rgba(236,72,153,0.12) !important; }
+        .st-key-c1_cat_2 button { border: 2px solid #bae6fd !important; border-top: 6px solid #0ea5e9 !important; box-shadow: 0 6px 16px rgba(14,165,233,0.12) !important; }
+        .st-key-c1_cat_3 button { border: 2px solid #bbf7d0 !important; border-top: 6px solid #10b981 !important; box-shadow: 0 6px 16px rgba(16,185,129,0.12) !important; }
+        .st-key-c1_cat_4 button { border: 2px solid #fde68a !important; border-top: 6px solid #f59e0b !important; box-shadow: 0 6px 16px rgba(245,158,11,0.12) !important; }
 
-        /* Bright Sky-Blue "Education." Section */
+        /* Academy 3-Card Showcase */
         .st-key-tks_edu_section {
-            background: #00a8e8 !important;
-            border-radius: 20px !important;
+            background: #312e81 !important;
+            border-radius: 24px !important;
             padding: 24px 26px !important;
             margin: 16px 0 !important;
+            box-shadow: 0 10px 26px rgba(49, 46, 129, 0.22) !important;
         }
-        .st-key-tks_edu_btn_0 button { background: #ea580c !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
-        .st-key-tks_edu_btn_1 button { background: #22c55e !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
-        .st-key-tks_edu_btn_2 button { background: #f59e0b !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_0 button { background: linear-gradient(90deg,#6d28d9,#8b5cf6) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_1 button { background: linear-gradient(90deg,#ec4899,#f43f5e) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_2 button { background: linear-gradient(90deg,#0ea5e9,#10b981) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+
+        @media (max-width: 768px) {
+            .st-key-c1_pill_nav { border-radius: 18px; padding: 10px 12px; }
+            .st-key-c1_hero_box { padding: 16px !important; }
+        }
 
         /* Global Typography */
         html, body, [class*="css"] {
@@ -641,8 +651,8 @@ def render_header():
                 <div style="display:flex; align-items:center; gap:10px; padding:2px 0;">
                     {logo_html}
                     <div>
-                        <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.25rem; color:#0f172a; line-height:1.1;">AksharaMitra</div>
-                        <div style="font-size:0.7rem; color:#0284c7; font-weight:700;">అక్షరమిత్ర • SHR Trinity</div>
+                        <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.25rem; color:#ffffff; line-height:1.1;">AksharaMitra</div>
+                        <div style="font-size:0.7rem; color:#fde047; font-weight:700;">అక్షరమిత్ర • Kids Academy</div>
                     </div>
                 </div>
                 """,
@@ -867,14 +877,14 @@ def render_student_dashboard():
             st.markdown(
                 f"""
                 <div>
-                    <span style="background: #ffffff; color: #0f172a; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
+                    <span style="background: #fde047; color: #312e81; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
                         ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
                     </span>
-                    <h1 style="margin: 10px 0 6px 0; color: #0f172a; font-size: 2.3rem; line-height: 1.15;">
-                        Learn Telugu &amp; English
+                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.25rem; line-height: 1.15;">
+                        AksharaMitra Kids Academy
                     </h1>
-                    <p style="margin: 0 0 12px 0; color: #1e293b; font-size: 1.02rem; font-weight: 600;">
-                        Stories, Letters, Phonics, Rhymes, Games &amp; AI Reading • Email: {safe_email}
+                    <p style="margin: 0 0 12px 0; color: #f3e8ff; font-size: 1.02rem; font-weight: 600;">
+                        Telugu &amp; English • Nursery–Class 10 • Email: {safe_email}
                     </p>
                 </div>
                 """,
@@ -932,9 +942,9 @@ def render_student_dashboard():
         )
         ed1, ed2, ed3 = st.columns(3, gap="medium")
         edu_cards = [
-            ("10+ LESSONS • Fun & Creative", "Telugu & English Languages", "Learn Telugu Achulu, Hallulu, Guninthalu, Grammar & English A–Z, Phonics!", "#ea580c", "akshara_phonics_lab", "GET STARTED ➜"),
-            ("7+ GAMES • Interactive", "Phonics, Tracing & Games", "Practice letter tracing with stroke scoring, Sound Blending, Memory Match & Riddles!", "#22c55e", "learning_games", "GET STARTED ➜"),
-            ("MULTI-PAGE • Audio & AI", "Stories, Rhymes & Reading", "Read illustrated Moral & Panchatantra books, sing rhymes & take AI Reading Checkups!", "#f59e0b", "stories_world", "GET STARTED ➜"),
+            ("10+ LESSONS • Telugu & English", "Alphabet, Phonics & Tracing", "Learn Telugu Achulu, Hallulu, Guninthalu & English A–Z, Phonics & Stroke Scoring!", "linear-gradient(135deg,#6d28d9,#8b5cf6)", "akshara_phonics_lab", "OPEN ACADEMY ➜"),
+            ("7+ GAMES • Adaptive AI", "Games, Grammar & Riddles", "Play Timed Picture Match, Memory Match, Word Builder & Telugu Grammar Puzzles!", "linear-gradient(135deg,#ec4899,#f43f5e)", "learning_games", "PLAY NOW ➜"),
+            ("MULTI-PAGE • Audio & AI", "Picture Books & Reading AI", "Read illustrated stories with Hema & take AI Reading Checkups with Manideep!", "linear-gradient(135deg,#0ea5e9,#10b981)", "stories_world", "READ & ASSESS ➜"),
         ]
         for idx, (badge, title, desc, bg, scr, cta) in enumerate(edu_cards):
             with (ed1, ed2, ed3)[idx]:
@@ -1352,7 +1362,12 @@ def render_reading_assessment():
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # Header Card for Passage + Accessibility Font Size Switcher
+    ds.render_module_hero(
+        f"🎙️ AI Reading Assessment: {passage['title']}",
+        f"{passage.get('grade_band', passage.get('grade', 'Nursery–Class 10'))} • Target Pace: {passage['target_wpm']} Words/Min • Voice: Manideep",
+        badge_text="CONCEPT 2 ACADEMY • READING STUDIO",
+        icon="🎙️",
+    )
     f_col1, f_col2 = st.columns([3, 1])
     with f_col2:
         font_choice = st.selectbox(
@@ -1362,25 +1377,6 @@ def render_reading_assessment():
             key="assess_font_size_sel",
         )
     font_px = "1.35rem" if "Standard" in font_choice else ("1.9rem" if "Extra" in font_choice else "1.6rem")
-
-    st.markdown(
-        f"""
-        <div style="background: linear-gradient(135deg, #fff1f2 0%, #fef3c7 50%, #ecfdf5 100%); border: 2px solid #fda4af; border-radius: 22px; padding: 18px 24px; margin-bottom: 16px; box-shadow: 0 6px 16px rgba(244,63,94,0.10);">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
-                <div>
-                    <span class="status-pill status-proficient">{passage.get('grade_band', passage.get('grade', 'Nursery–Class 10'))}</span>
-                    <h2 style="margin: 6px 0 2px 0; color: #881337; font-size: 1.5rem;">🎙️ {passage['title']}</h2>
-                    <p style="margin: 0; color: #475569; font-size: 0.92rem;">{passage['subtitle']}</p>
-                </div>
-                <div style="text-align: right;">
-                    <div style="font-size: 0.85rem; color: #64748b;">Target Benchmark Pace</div>
-                    <div style="font-size: 1.35rem; font-weight: 800; color: #e11d48;">{passage['target_wpm']} Words/Min</div>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
     # Interactive Listen-and-Follow Karaoke Component (TTS + Word-by-Word & Sentence Highlighting + Slow Mode)
     st.markdown("#### 🔊 Listen-and-Follow Guided Reading (వినండి మరియు అనుసరించండి)")
@@ -1667,6 +1663,12 @@ def _extract_captured_audio(mic_val):
 # ============================================================================
 def render_reading_analysis():
     """Render Reading Analysis strictly from the logged-in user's live or persisted assessment."""
+    ds.render_module_hero(
+        "🔍 AI Word-Level Reading Analysis",
+        "Inspect word-by-word pronunciation accuracy, skipped words, and audio comparison.",
+        badge_text="CONCEPT 2 ACADEMY • DIAGNOSTICS",
+        icon="🔍",
+    )
     student = get_active_authenticated_student()
     lang = st.session_state["selected_language"]
     diff = st.session_state["selected_difficulty"]
@@ -1676,12 +1678,13 @@ def render_reading_analysis():
     if not live_res:
         user_hist = engine.get_student_assessment_history(student["student_id"], limit=1)
         if not user_hist:
-            st.info(
-                f"Welcome, {student['name']}! Complete your first reading assessment to view your personal word-by-word AI analysis."
+            ds.render_branded_empty_state(
+                f"Welcome, {student['name']}!",
+                "Complete your first reading assessment to view your personal word-by-word AI analysis.",
+                button_label="Go to Reading Assessment ➔",
+                target_screen="reading_assessment",
+                key="btn_analysis_start_assess",
             )
-            if st.button("Go to Reading Assessment ➔", key="btn_analysis_start_assess", type="primary"):
-                st.session_state["active_screen"] = "reading_assessment"
-                st.rerun()
             return
         latest = user_hist[0]
         try:
@@ -2061,6 +2064,12 @@ def render_reading_analysis():
 # ============================================================================
 def render_assessment_results():
     """Render Assessment Results strictly from the logged-in user's real assessment records."""
+    ds.render_module_hero(
+        "📊 Reading Results, Remedial Plan & Certificate",
+        "View your AI reading score, WPM pace, personalized practice drills, and official certificate.",
+        badge_text="CONCEPT 2 ACADEMY • RESULTS",
+        icon="🏆",
+    )
     student = get_active_authenticated_student()
     lang = st.session_state["selected_language"]
     diff = st.session_state["selected_difficulty"]
@@ -2071,12 +2080,13 @@ def render_assessment_results():
     if not live_res:
         user_hist = engine.get_student_assessment_history(student["student_id"], limit=1)
         if not user_hist:
-            st.info(
-                f"No assessment results recorded for {student['name']} yet. Complete a reading assessment first to view your scorecard."
+            ds.render_branded_empty_state(
+                f"No results for {student['name']} yet",
+                "Complete a reading assessment first to unlock your scorecard, remedial plan, and certificate!",
+                button_label="Start Reading Assessment ➔",
+                target_screen="reading_assessment",
+                key="btn_results_start_assess",
             )
-            if st.button("Start Reading Assessment ➔", key="btn_results_start_assess", type="primary"):
-                st.session_state["active_screen"] = "reading_assessment"
-                st.rerun()
             return
         latest = user_hist[0]
         eval_date_display = str(latest.get("created_at") or eval_date_display)[:10]
@@ -2446,23 +2456,11 @@ def render_teacher_dashboard():
     safe_t_name = _html.escape(active_user["name"])
     safe_t_email = _html.escape(active_user["email"] or active_user["student_id"])
 
-    st.markdown(
-        f"""
-        <div style="background: linear-gradient(90deg, #0f172a 0%, #1e3a8a 60%, #0d9488 100%); color: white; border-radius: 14px; padding: 20px 26px; margin-bottom: 24px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
-                <div>
-                    <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">👩‍🏫 Teacher & Educator Dashboard</h2>
-                    <p style="margin: 4px 0 0 0; color: #e2e8f0; font-size: 0.92rem;">
-                        Signed in as <b>{safe_t_name}</b> ({safe_t_email})
-                    </p>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                    <span class="gov-badge">LIVE DATABASE ANALYTICS</span>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "👩‍🏫 Teacher & Educator Reading Intelligence",
+        f"Signed in as {active_user['name']} ({active_user['email'] or active_user['student_id']}) • Live Database Analytics",
+        badge_text="CONCEPT 2 ACADEMY • EDUCATOR PORTAL",
+        icon="👩‍🏫",
     )
 
     st.markdown("### 📌 Classroom Reading Overview")
@@ -2692,16 +2690,11 @@ def render_teacher_dashboard():
 # ============================================================================
 def render_akshara_phonics_lab():
     """Render Modules 2, 3, 7, 9: Telugu Akshara Intelligence, English Phonics, Pronunciation Coach & Virtual Keyboard."""
-    st.markdown(
-        """
-        <div style="background: linear-gradient(135deg, #f43f5e 0%, #f97316 55%, #f59e0b 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 8px 20px rgba(244,63,94,0.18);">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🔤 Telugu &amp; English Akshara, Phonics &amp; Tracing Lab</h2>
-            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
-                Equal Bilingual Experience: Telugu Achulu, Hallulu, Guninthalu &amp; Ottulu + English A–Z, Sound Blending, AI Coach &amp; Virtual Keyboard
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "🔤 Telugu & English Akshara, Phonics & Tracing Lab",
+        "Equal Bilingual Experience: Telugu Achulu, Hallulu, Guninthalu & Ottulu + English A–Z, Sound Blending, Tracing & Phoneme Mic Check",
+        badge_text="CONCEPT 2 ACADEMY • ALPHABET & PHONICS",
+        icon="🔤",
     )
 
     tab_te, tab_en, tab_kb, tab_coach = st.tabs([
@@ -2924,16 +2917,11 @@ def render_bilingual_library():
     """Render Modules 6, 8, 15: Bilingual Reading Library (Classes 1-10), AI Comprehension Quiz & AI Reading Companion."""
     student = get_active_authenticated_student()
 
-    st.markdown(
-        """
-        <div style="background: linear-gradient(135deg, #10b981 0%, #0284c7 55%, #6366f1 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 8px 20px rgba(16,185,129,0.18);">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">📚 Bilingual Reading Library (Nursery–Class 10), Quiz &amp; AI Companion</h2>
-            <p style="margin: 4px 0 0 0; color: #e0f2fe; font-size: 0.9rem;">
-                Curated Telugu &amp; English Stories, Poems, Science Lessons, Interactive Quizzes, and Your AI Reading Friend
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "📚 Bilingual Reading Library (Nursery–Class 10), Quiz & AI Companion",
+        "Curated Telugu & English Stories, Poems, Science Lessons, Interactive Quizzes, and Your Robot Buddy Companion",
+        badge_text="CONCEPT 2 ACADEMY • LIBRARY & AI",
+        icon="📚",
     )
 
     tab_lib, tab_quiz, tab_comp = st.tabs([
@@ -3086,16 +3074,11 @@ def render_parent_dashboard():
     safe_name = _html.escape(student["name"])
     safe_email = _html.escape(student["email"] or student["student_id"])
 
-    st.markdown(
-        f"""
-        <div style="background: linear-gradient(135deg, #f43f5e 0%, #8b5cf6 55%, #0ea5e9 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 20px; box-shadow: 0 8px 20px rgba(139,92,246,0.18);">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">👪 Parent Progress Portal & Offline Reading Mode (తల్లిదండ్రుల వేదిక)</h2>
-            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
-                Learner: <b>{safe_name}</b> ({safe_email}) &bull; {_html.escape(student['grade'])}
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "👪 Parent Progress Portal & Offline Reading Mode (తల్లిదండ్రుల వేదిక)",
+        f"Learner: {student['name']} ({student['email'] or student['student_id']}) • {student['grade']}",
+        badge_text="CONCEPT 2 ACADEMY • PARENT PORTAL",
+        icon="👪",
     )
 
     p1, p2, p3, p4 = st.columns(4)
@@ -3213,15 +3196,15 @@ def render_parent_dashboard():
 # 9. FOOTER & MAIN ORCHESTRATOR
 # ============================================================================
 def render_footer():
-    """Render TeluguKids Stories inspired Sky-Blue Footer (#00a8e8)."""
+    """Render Concept 2 Berry Indigo Footer (#312e81)."""
     st.markdown(
         """
-        <div style="margin-top: 36px; padding: 22px 26px; background: #00a8e8; color: #ffffff; border-radius: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.88rem;">
+        <div style="margin-top: 36px; padding: 22px 26px; background: #312e81; color: #ffffff; border-radius: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.88rem; box-shadow: 0 8px 20px rgba(49,46,129,0.2);">
             <div>
-                <b style="font-size: 1.1rem; color: #ffffff;">📖 AksharaMitra (అక్షరమిత్ర) — SHR Trinity</b><br>
-                <span style="color: #e0f2fe;">Multilingual Telugu &amp; English Learning Platform (Nursery – Class 10)</span>
+                <b style="font-size: 1.1rem; color: #ffffff;">📖 AksharaMitra (అక్షరమిత్ర) — Kids Academy by SHR Trinity</b><br>
+                <span style="color: #ddd6fe;">Multilingual Telugu &amp; English Learning Platform (Nursery – Class 10)</span>
             </div>
-            <div style="color: #fef08a; font-weight: 700;">
+            <div style="color: #fde047; font-weight: 700;">
                 Every Child Heard. Every Reader Empowered. • ప్రతి చిన్నారి స్వరం వినిపించాలి
             </div>
         </div>

@@ -1858,6 +1858,22 @@ def render_auth_page(
 
     is_dark = dark_mode or ("mockmate" in app_title.lower())
     _inject_saas_auth_styles(is_dark)
+    if app_hint == "aksharamitra":
+        st.markdown(
+            """
+            <style>
+            .stApp { background: linear-gradient(180deg, #ede9fe 0%, #f8fafc 55%, #e0f2fe 100%) !important; }
+            .shr-auth-header {
+                background: linear-gradient(135deg, #312e81 0%, #6d28d9 55%, #ec4899 100%) !important;
+                border-radius: 22px !important; padding: 20px 24px !important;
+                box-shadow: 0 10px 24px rgba(109, 40, 217, 0.22) !important; margin-bottom: 14px !important;
+            }
+            .shr-auth-title { color: #ffffff !important; }
+            .shr-auth-subtitle { color: #f3e8ff !important; }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
     has_live_google_oauth = all(_get_google_oauth_config(app_hint=app_hint))
 
     _, center_col, _ = st.columns([1, 1.5, 1])

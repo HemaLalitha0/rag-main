@@ -20,6 +20,7 @@ import streamlit.components.v1 as components
 import akshara_curriculum_data as curr_data
 import akshara_learning_engine as learn_engine
 import akshara_voice_config as voice_cfg
+import akshara_design_system as ds
 
 
 def render_voice_badge(section_key: str) -> None:
@@ -52,14 +53,14 @@ def render_flashcard_carousel(cards: List[Dict[str, str]], tts_lang: str = "te-I
     with c_mid:
         speak_js = json.dumps(card.get("speak", card["letter"]), ensure_ascii=False)
         html_fc = f"""
-        <div style="font-family:'Fredoka','Nunito','Noto Sans Telugu',sans-serif; background:linear-gradient(135deg,#ff6b6b 0%,#f97316 100%); color:white; border-radius:22px; padding:20px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 8px 0 #c2410c;">
+        <div style="font-family:'Fredoka','Nunito','Noto Sans Telugu',sans-serif; background:linear-gradient(135deg,#6d28d9 0%,#ec4899 100%); color:white; border-radius:24px; padding:20px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 8px 0 #312e81;">
           <div style="text-align:center; min-width:110px;">
             <div style="font-size:4.2rem; font-weight:800; line-height:1.1;">{_html.escape(card['letter'])}</div>
             <div style="font-size:1rem; background:rgba(255,255,255,0.22); border-radius:999px; padding:3px 12px; display:inline-block; margin-top:6px;">{_html.escape(card.get('sub', ''))}</div>
           </div>
-          <div style="flex:1; min-width:170px; background:white; color:#1e293b; border-radius:16px; padding:14px; text-align:center;">
-            <div style="font-size:1.35rem; font-weight:800; color:#1e3a8a;">{_html.escape(card.get('example', ''))}</div>
-            <button onclick="playCardAudio()" style="margin-top:10px; background:#0ea5e9; color:white; border:none; border-radius:999px; padding:8px 18px; font-weight:800; cursor:pointer; font-size:0.9rem;">
+          <div style="flex:1; min-width:170px; background:white; color:#0f172a; border-radius:18px; padding:14px; text-align:center;">
+            <div style="font-size:1.35rem; font-weight:800; color:#312e81;">{_html.escape(card.get('example', ''))}</div>
+            <button onclick="playCardAudio()" style="margin-top:10px; background:#6d28d9; color:white; border:none; border-radius:999px; padding:8px 18px; font-weight:800; cursor:pointer; font-size:0.9rem;">
               🔊 Listen Pronunciation
             </button>
           </div>
@@ -392,16 +393,11 @@ def render_phonics_blending_and_quiz(student: Dict[str, Any]) -> None:
 
 def render_music_rhymes_studio(student: Dict[str, Any]) -> None:
     """Render Module 4: Music, Rhymes & Audio Learning with Web Audio melody & karaoke lyrics."""
-    st.markdown(
-        """
-        <div style="background: linear-gradient(90deg, #7c3aed 0%, #db2777 55%, #f59e0b 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 16px;">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🎵 Music, Rhymes & Audio Learning Studio (పాటలు & పద్యాలు)</h2>
-            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
-                Sing along with Telugu & English Alphabet Songs, Phonics Chants, Educational Rhymes, and Vocabulary Melodies!
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "🎵 Music, Rhymes & Audio Learning Studio (పాటలు & పద్యాలు)",
+        "Sing along with Telugu & English Alphabet Songs, Phonics Chants, Educational Rhymes, and Vocabulary Melodies!",
+        badge_text="CONCEPT 2 ACADEMY • MUSIC STUDIO",
+        icon="🎶",
     )
     render_voice_badge("music_rhymes")
 
@@ -562,16 +558,11 @@ def render_music_rhymes_studio(student: Dict[str, Any]) -> None:
 
 def render_learning_games_arcade(student: Dict[str, Any]) -> None:
     """Render Module 5: Interactive Educational Games with Difficulty & Grade Progression."""
-    st.markdown(
-        """
-        <div style="background: linear-gradient(90deg, #059669 0%, #0d9488 55%, #2563eb 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🎮 Interactive Learning Games Arcade (ఆటలతో అభ్యాసం)</h2>
-            <p style="margin: 4px 0 0 0; color: #d1fae5; font-size: 0.9rem;">
-                Play Picture-to-Word, Missing Letter, Word Building, Vocabulary Puzzles & Reading Comprehension Games!
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "🎮 Interactive Learning Games Arcade (ఆటలతో అభ్యాసం)",
+        "Play Picture-to-Word, Missing Letter, Word Building, Memory Match, Sentence Order, Telugu Grammar & Story Games!",
+        badge_text="CONCEPT 2 ACADEMY • PLAY & LEARN",
+        icon="🎮",
     )
 
     g_col1, g_col2, g_col3 = st.columns([1.2, 1.4, 1])
@@ -879,16 +870,11 @@ def render_learning_games_arcade(student: Dict[str, Any]) -> None:
 
 def render_daily_challenges_hub(student: Dict[str, Any]) -> None:
     """Render Module 6 & 7: Daily Learning Challenges, Weekly Goals & Badges Showcase."""
-    st.markdown(
-        """
-        <div style="background: linear-gradient(90deg, #ea580c 0%, #f59e0b 55%, #0d9488 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
-            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">📅 Daily Learning Challenges & Weekly Goals (రోజువారీ అభ్యాస సవాళ్లు)</h2>
-            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
-                Complete today's fun challenges to earn Stars, XP, Streaks, and Achievement Badges!
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "📅 Daily Learning Challenges & Weekly Goals (రోజువారీ అభ్యాస సవాళ్లు)",
+        "Complete today's fun missions to earn Stars, XP, Streaks, and Achievement Badges!",
+        badge_text="CONCEPT 2 ACADEMY • DAILY QUESTS",
+        icon="📅",
     )
 
     c_lang = st.radio("Challenge Language:", ["Telugu", "English"], horizontal=True, key="dc_lang_sel")
@@ -1203,16 +1189,11 @@ def render_voice_player_box(section_key: str, text_to_speak: str, lang_code: str
 
 def render_picture_book_reader(student: Dict[str, Any]) -> None:
     """Render StoryWeaver/TeluguKids-inspired Multi-Page Picture Book Reader with unique per-page SVGs."""
-    st.markdown(
-        """
-        <div style="background: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #8b5cf6 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 16px; box-shadow: 0 8px 20px rgba(236,72,153,0.22);">
-            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">📚 Multi-Page Illustrated Picture Books (కథల పుస్తకాలు)</h2>
-            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.94rem;">
-                Turn pages, explore unique illustrations on every page, listen with Hema's Voicebox narration, and earn Stars!
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "📚 Multi-Page Illustrated Picture Books (కథల పుస్తకాలు)",
+        "Turn pages, explore custom illustrations on every page, listen with Hema's Voicebox narration, and earn Stars!",
+        badge_text="CONCEPT 2 ACADEMY • STORY WORLD",
+        icon="📖",
     )
     render_voice_badge("stories")
 
@@ -1363,16 +1344,11 @@ def render_tracing_pad_with_scoring(student: Dict[str, Any], letter: str, langua
 def render_robot_reward_shop(student: Dict[str, Any]) -> None:
     """Render ABCmouse-inspired Robot Buddy Reward Shop (Stars only, duplicate-safe)."""
     wallet = learn_engine.get_star_wallet(student["student_id"])
-    st.markdown(
-        f"""
-        <div style="background: linear-gradient(135deg, #f59e0b 0%, #f97316 55%, #ec4899 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 16px;">
-            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">🛍️ Robot Buddy Reward Shop (నక్షత్ర బహుమతులు)</h2>
-            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.94rem;">
-                Spend your earned Stars to unlock cool Robot Outfits, Stickers, and Themes! • <b>Available Balance: {wallet['available_stars']} ⭐</b> (Total Earned: {wallet['earned_stars']} ⭐)
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "🛍️ Robot Buddy Reward Shop (నక్షత్ర బహుమతులు)",
+        f"Spend your earned Stars to unlock Robot Outfits, Stickers & Themes! • Available: {wallet['available_stars']} ⭐ (Earned: {wallet['earned_stars']} ⭐)",
+        badge_text="CONCEPT 2 ACADEMY • REWARDS",
+        icon="⭐",
     )
 
     cols = st.columns(3)
@@ -1420,16 +1396,11 @@ def render_adult_gate(student: Dict[str, Any], target_label: str) -> bool:
     if st.session_state.get("adult_gate_unlocked"):
         return True
 
-    st.markdown(
-        f"""
-        <div style="background:linear-gradient(135deg,#1e3a8a,#4338ca); color:white; border-radius:20px; padding:22px 26px; margin-bottom:16px;">
-          <h2 style="margin:0; color:#fff;">🔒 Adult Verification Required for {_html.escape(target_label)}</h2>
-          <p style="margin:4px 0 0 0; color:#e0e7ff; font-size:0.92rem;">
-            To keep student learning safe and distraction-free, solve the quick math check or enter your Parent PIN.
-          </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        f"🔒 Adult Verification Required for {target_label}",
+        "To keep student learning safe and distraction-free, solve the quick math check or enter your Parent PIN.",
+        badge_text="CHILD-SAFE ADULT GATE",
+        icon="🔐",
     )
 
     if "adult_math_challenge" not in st.session_state:
@@ -1523,16 +1494,11 @@ def render_telugu_grammar_tab(student: Dict[str, Any]) -> None:
 
 def render_help_guide() -> None:
     """Render comprehensive, child-friendly Help & Instructions for Students, Parents, and Teachers."""
-    st.markdown(
-        """
-        <div style="background: linear-gradient(135deg, #0284c7 0%, #6366f1 55%, #ec4899 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 8px 20px rgba(2,132,199,0.2);">
-            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">❓ Help &amp; How to Use AksharaMitra (సహాయం &amp; మార్గదర్శి)</h2>
-            <p style="margin: 4px 0 0 0; color: #e0f2fe; font-size: 0.94rem;">
-                Step-by-step instructions for Students, Parents, and Teachers — Telugu &amp; English (Nursery to Class 10)
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    ds.render_module_hero(
+        "❓ Help & How to Use AksharaMitra (సహాయం & మార్గదర్శి)",
+        "Step-by-step instructions for Students, Parents, and Teachers — Telugu & English (Nursery to Class 10)",
+        badge_text="CONCEPT 2 ACADEMY • USER GUIDE",
+        icon="📘",
     )
 
     h1, h2 = st.columns(2, gap="large")

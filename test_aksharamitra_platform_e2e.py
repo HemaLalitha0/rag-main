@@ -87,8 +87,8 @@ def run_tests() -> None:
         t_stats = learn_engine.get_enhanced_teacher_analytics()
         check("Teacher analytics aggregates module stats & interventions", len(t_stats["module_stats"]) == 4 and t_stats["total_daily_challenges"] == 1 and len(t_stats["interventions"]) >= 1)
 
-        # Streamlit AppTest for all screens (including reward_shop, help_guide, and gated vs unlocked teacher/parent dashboards)
-        for screen in ("student_dashboard", "akshara_phonics_lab", "stories_world", "music_rhymes", "learning_games", "daily_challenges", "reward_shop", "help_guide"):
+        # Streamlit AppTest for all 100% redesigned screens (including reading_assessment, reading_analysis, assessment_results, bilingual_library)
+        for screen in ("student_dashboard", "akshara_phonics_lab", "stories_world", "music_rhymes", "learning_games", "daily_challenges", "reward_shop", "help_guide", "reading_assessment", "reading_analysis", "assessment_results", "bilingual_library"):
             at = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
             at.session_state["authenticated_user"] = user
             at.session_state["logged_in"] = True
