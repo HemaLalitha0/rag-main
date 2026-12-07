@@ -45,12 +45,18 @@ def get_section_voicebox_audio(section_key: str, text: str) -> Dict[str, Any]:
     Never substitutes any other voice or silently falls back to browser speech.
     """
     cfg = get_section_voice_config(section_key)
+    daemon_up = False
+    try:
+        daemon_up = VoiceboxClient().is_http_server_running()
+    except Exception:
+        daemon_up = False
+
     try:
         import audio_service
         res = audio_service.synthesize_interviewer_turn_audio_detailed(
             text=text,
             voice_profile_id=cfg["voice_id"],
-            allow_live_generation=False,
+            allow_live_generation=daemon_up,
         )
         wav = res.get("audio_bytes")
         if wav:
@@ -64,12 +70,6 @@ def get_section_voicebox_audio(section_key: str, text: str) -> Dict[str, Any]:
             }
     except Exception:
         pass
-
-    daemon_up = False
-    try:
-        daemon_up = VoiceboxClient().is_http_server_running()
-    except Exception:
-        daemon_up = False
 
     return {
         "status": "voicebox_unavailable",
