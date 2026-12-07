@@ -92,33 +92,54 @@ def inject_custom_styles():
         .stApp {
             background: linear-gradient(120deg, #bae6fd 0%, #f0f9ff 35%, #fefce8 68%, #fde68a 100%) !important;
         }
-        /* Floating White Pill Top Nav Bar */
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] {
+        /* Floating White Pill Top Nav Bar (Concept 1) */
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) {
             background: #ffffff;
             border-radius: 999px;
-            padding: 10px 20px;
+            padding: 8px 20px;
             box-shadow: 0 8px 24px rgba(14, 116, 144, 0.14);
-            align-items: center;
-            margin-bottom: 18px;
+            margin-bottom: 16px;
             border: 2px solid #e0f2fe;
         }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] .stButton > button {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) button {
             border-radius: 999px !important;
             color: #ffffff !important;
             border: none !important;
             font-weight: 800 !important;
-            padding: 6px 12px !important;
+            padding: 6px 10px !important;
             box-shadow: 0 3px 0 rgba(15,23,42,0.16) !important;
         }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(2) .stButton > button { background: #3b82f6 !important; }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(3) .stButton > button { background: #f87171 !important; }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(4) .stButton > button { background: #f59e0b !important; }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(5) .stButton > button { background: #10b981 !important; }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(6) .stButton > button { background: #8b5cf6 !important; }
-        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(7) .stButton > button { background: #f97316 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button { background: #3b82f6 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button { background: #f87171 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button { background: #f59e0b !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button { background: #10b981 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(6) button { background: #8b5cf6 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(7) button { background: #f97316 !important; }
 
-        /* 5 Chunky 3D Colorful Category Cards */
-        .c1-cat-cards + div[data-testid="stHorizontalBlock"] .stButton > button {
+        /* Hero Banner Box (Concept 1) */
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) {
+            background: linear-gradient(135deg, #38bdf8 0%, #2563eb 65%, #3b82f6 100%) !important;
+            border-radius: 26px !important;
+            padding: 22px 28px !important;
+            box-shadow: 0 12px 28px rgba(37,99,235,0.22) !important;
+            margin-bottom: 16px !important;
+        }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) button {
+            background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%) !important;
+            color: #ffffff !important;
+            border: none !important;
+            border-radius: 999px !important;
+            padding: 12px 22px !important;
+            font-size: 1rem !important;
+            font-weight: 800 !important;
+            box-shadow: 0 5px 0 #9a3412 !important;
+        }
+
+        /* 5 Chunky 3D Colorful Category Cards (Concept 1) */
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) button {
             min-height: 118px !important;
             border-radius: 22px !important;
             color: #ffffff !important;
@@ -128,36 +149,26 @@ def inject_custom_styles():
             white-space: pre-line !important;
             line-height: 1.35 !important;
         }
-        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(1) .stButton > button {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(1) button {
             background: linear-gradient(180deg, #ff7e79 0%, #f87171 100%) !important;
             box-shadow: 0 6px 0 #dc2626 !important;
         }
-        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(2) .stButton > button {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button {
             background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%) !important;
             box-shadow: 0 6px 0 #d97706 !important;
             color: #451a03 !important;
         }
-        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(3) .stButton > button {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button {
             background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%) !important;
             box-shadow: 0 6px 0 #059669 !important;
         }
-        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(4) .stButton > button {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button {
             background: linear-gradient(180deg, #c084fc 0%, #8b5cf6 100%) !important;
             box-shadow: 0 6px 0 #6d28d9 !important;
         }
-        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(5) .stButton > button {
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button {
             background: linear-gradient(180deg, #fdba74 0%, #f97316 100%) !important;
             box-shadow: 0 6px 0 #c2410c !important;
-        }
-        /* Glossy Orange Hero CTA */
-        .c1-hero-cta .stButton > button {
-            background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%) !important;
-            color: #ffffff !important;
-            border: none !important;
-            border-radius: 999px !important;
-            padding: 12px 24px !important;
-            font-size: 1.02rem !important;
-            box-shadow: 0 5px 0 #9a3412 !important;
         }
 
         /* Global Typography */
@@ -612,36 +623,37 @@ def render_header():
         if robot_uri
         else '<span style="font-size: 1.8rem;">🤖</span>'
     )
-    st.markdown('<div class="c1-pill-nav"></div>', unsafe_allow_html=True)
-    nav_cols = st.columns([2.2, 0.9, 0.9, 0.9, 0.9, 0.9, 0.95])
-    with nav_cols[0]:
-        st.markdown(
-            f"""
-            <div style="display:flex; align-items:center; gap:10px; padding:2px 0;">
-                {logo_html}
-                <div>
-                    <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.3rem; color:#0f172a; line-height:1.1;">AksharaMitra</div>
-                    <div style="font-size:0.72rem; color:#0284c7; font-weight:700;">అక్షరమిత్ర • SHR Trinity</div>
+    with st.container():
+        st.markdown('<span class="c1-pill-nav"></span>', unsafe_allow_html=True)
+        nav_cols = st.columns([2.2, 0.9, 0.9, 0.9, 0.9, 0.9, 0.95])
+        with nav_cols[0]:
+            st.markdown(
+                f"""
+                <div style="display:flex; align-items:center; gap:10px; padding:2px 0;">
+                    {logo_html}
+                    <div>
+                        <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.3rem; color:#0f172a; line-height:1.1;">AksharaMitra</div>
+                        <div style="font-size:0.72rem; color:#0284c7; font-weight:700;">అక్షరమిత్ర • SHR Trinity</div>
+                    </div>
                 </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    pill_targets = [
-        ("🏠 Home", "student_dashboard"),
-        ("🔤 Letters", "akshara_phonics_lab"),
-        ("📖 Stories", "stories_world"),
-        ("🎮 Games", "learning_games"),
-        ("🎵 Rhymes", "music_rhymes"),
-        ("👩‍🏫 Teacher", "teacher_dashboard"),
-    ]
-    for idx, (lbl, scr) in enumerate(pill_targets, start=1):
-        with nav_cols[idx]:
-            if st.button(lbl, key=f"top_pill_{scr}", use_container_width=True):
-                if scr == "teacher_dashboard":
-                    st.session_state["active_user_role"] = "Teacher"
-                st.session_state["active_screen"] = scr
-                st.rerun()
+                """,
+                unsafe_allow_html=True,
+            )
+        pill_targets = [
+            ("Home", "student_dashboard"),
+            ("Letters", "akshara_phonics_lab"),
+            ("Stories", "stories_world"),
+            ("Games", "learning_games"),
+            ("Rhymes", "music_rhymes"),
+            ("Teacher", "teacher_dashboard"),
+        ]
+        for idx, (lbl, scr) in enumerate(pill_targets, start=1):
+            with nav_cols[idx]:
+                if st.button(lbl, key=f"top_pill_{scr}", use_container_width=True):
+                    if scr == "teacher_dashboard":
+                        st.session_state["active_user_role"] = "Teacher"
+                    st.session_state["active_screen"] = scr
+                    st.rerun()
 
 
 def render_sidebar():
@@ -790,49 +802,51 @@ def render_student_dashboard():
         else '<div style="font-size: 4.5rem; line-height: 1;">🤖</div>'
     )
 
-    # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo
-    st.markdown(
-        f"""
-        <div style="background: linear-gradient(135deg, #38bdf8 0%, #2563eb 65%, #3b82f6 100%); color: white; border-radius: 26px; padding: 26px 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; box-shadow: 0 12px 28px rgba(37,99,235,0.22); margin-bottom: 14px; position: relative; overflow: hidden;">
-            <div style="flex: 1.5; min-width: 260px;">
-                <span style="background: #fde047; color: #713f12; padding: 5px 14px; border-radius: 999px; font-weight: 800; font-size: 0.8rem;">
-                    ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
-                </span>
-                <h1 style="margin: 12px 0 6px 0; color: #ffffff; font-size: 2.35rem; line-height: 1.15;">
-                    Sunshine Storytelling World
-                </h1>
-                <p style="margin: 0 0 10px 0; color: #e0f2fe; font-size: 1.05rem; font-weight: 600;">
-                    Bilingual Telugu &amp; English Adventures • Stories, Letters, Phonics &amp; Games!
-                </p>
-                <div style="font-size: 0.82rem; color: #fef08a;">
-                    <b>Email:</b> {safe_email} &nbsp;&bull;&nbsp; <b>ID:</b> {_html.escape(student['student_id'])} &nbsp;&bull;&nbsp; <b>Streak:</b> 🔥 {summary['streak_days']} Days
+    # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo & CTA inside
+    with st.container():
+        st.markdown('<span class="c1-hero-box"></span>', unsafe_allow_html=True)
+        h_left, h_right = st.columns([1.6, 1], gap="medium")
+        with h_left:
+            st.markdown(
+                f"""
+                <div>
+                    <span style="background: #fde047; color: #713f12; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
+                        ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
+                    </span>
+                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.3rem; line-height: 1.15;">
+                        Sunshine Storytelling World
+                    </h1>
+                    <p style="margin: 0 0 12px 0; color: #e0f2fe; font-size: 1.02rem; font-weight: 600;">
+                        Bilingual Telugu &amp; English Adventures • Email: {safe_email}
+                    </p>
                 </div>
-            </div>
-            <div style="display:flex; align-items:center; gap:14px; background: rgba(255,255,255,0.16); border-radius: 24px; padding: 14px 20px; border: 2px solid rgba(255,255,255,0.35);">
-                <div style="text-align:center; font-weight:800; font-size:1.35rem; color:#fde047; line-height:1.6;">
-                    అ<br>ఆ
+                """,
+                unsafe_allow_html=True,
+            )
+            hc1, hc2 = st.columns([1.2, 1.2])
+            with hc1:
+                if st.button("Start Today's Adventure", key="c1_hero_adv_btn", use_container_width=True):
+                    st.session_state["active_screen"] = "daily_challenges"
+                    st.rerun()
+            with hc2:
+                if st.button("🎙️ AI Reading Checkup", key="c1_hero_read_btn", use_container_width=True):
+                    st.session_state["active_screen"] = "reading_assessment"
+                    st.rerun()
+        with h_right:
+            st.markdown(
+                f"""
+                <div style="display:flex; align-items:center; justify-content:center; gap:14px; background: rgba(255,255,255,0.16); border-radius: 24px; padding: 14px 18px; border: 2px solid rgba(255,255,255,0.35);">
+                    <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#fde047; line-height:1.6;">
+                        అ<br>ఆ
+                    </div>
+                    {robot_img_html}
+                    <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#bae6fd; line-height:1.6;">
+                        A<br>B
+                    </div>
                 </div>
-                {robot_img_html}
-                <div style="text-align:center; font-weight:800; font-size:1.35rem; color:#bae6fd; line-height:1.6;">
-                    A<br>B
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    cta_c1, cta_c2, _ = st.columns([1.3, 1.3, 2.4])
-    with cta_c1:
-        st.markdown('<div class="c1-hero-cta">', unsafe_allow_html=True)
-        if st.button("🚀 Start Today's Adventure", key="c1_hero_adv_btn", use_container_width=True):
-            st.session_state["active_screen"] = "daily_challenges"
-            st.rerun()
-        st.markdown("</div>", unsafe_allow_html=True)
-    with cta_c2:
-        if st.button("🎙️ AI Reading Checkup", key="c1_hero_read_btn", use_container_width=True):
-            st.session_state["active_screen"] = "reading_assessment"
-            st.rerun()
+                """,
+                unsafe_allow_html=True,
+            )
 
     if is_new_user:
         st.info(
@@ -840,20 +854,21 @@ def render_student_dashboard():
         )
 
     # 5 Chunky Colorful 3D Category Cards (Concept 1 exact layout)
-    st.markdown('<div class="c1-cat-cards"></div>', unsafe_allow_html=True)
-    cat_cols = st.columns(5)
-    cat_cards = [
-        ("అ\nTelugu Letters", "akshara_phonics_lab"),
-        ("🗣️\nPhonics & Sounds", "akshara_phonics_lab"),
-        ("📖\nIllustrated Stories", "stories_world"),
-        ("🎮\nFun Word Games", "learning_games"),
-        ("🎵\nMusic & Rhymes", "music_rhymes"),
-    ]
-    for c_idx, (c_lbl, c_scr) in enumerate(cat_cards):
-        with cat_cols[c_idx]:
-            if st.button(c_lbl, key=f"c1_cat_{c_idx}", use_container_width=True):
-                st.session_state["active_screen"] = c_scr
-                st.rerun()
+    with st.container():
+        st.markdown('<span class="c1-cat-cards"></span>', unsafe_allow_html=True)
+        cat_cols = st.columns(5)
+        cat_cards = [
+            ("అ\nTelugu\nLetters", "akshara_phonics_lab"),
+            ("🗣️\nPhonics &\nSounds", "akshara_phonics_lab"),
+            ("📖\nIllustrated\nStories", "stories_world"),
+            ("🎮\nFun Word\nGames", "learning_games"),
+            ("🎵\nMusic &\nRhymes", "music_rhymes"),
+        ]
+        for c_idx, (c_lbl, c_scr) in enumerate(cat_cards):
+            with cat_cols[c_idx]:
+                if st.button(c_lbl, key=f"c1_cat_{c_idx}", use_container_width=True):
+                    st.session_state["active_screen"] = c_scr
+                    st.rerun()
 
     st.markdown("<br>", unsafe_allow_html=True)
 
