@@ -12,6 +12,7 @@ Implements UI screens & interactive HTML5/Web Speech/Web Audio widgets for:
 
 import html as _html
 import json
+import os
 from typing import Any, Dict, List
 
 import streamlit as st
@@ -206,9 +207,55 @@ def render_writing_pad(letter: str, stroke_hint: str, pad_id: str = "pad1") -> N
     components.html(html_code, height=275)
 
 
+def _play_akshara_voicebox_clip(speak_text: str, label: str) -> None:
+    """Trigger authentic Voicebox audio using exact preserved Sushma ID (s8dz6e36-b84e-4e89-a29d-sushmavoice01)."""
+    res = vcfg.get_section_voicebox_audio("aksharamala_phonics", speak_text)
+    if res.get("wav_bytes"):
+        st.success(f"🔊 Playing **{res['voice_name']}** (`{res['voice_id']}`): {label}")
+        st.audio(res["wav_bytes"], format="audio/wav", autoplay=True)
+    else:
+        st.info(f"🎙️ **Voicebox ({res['voice_name']} • `{res['voice_id']}`):** {res['message']}")
+
+
+def render_telugu_aksharamala_poster_grid() -> None:
+    """Render exact Telugu Aksharamala poster grid with Voicebox Sushma audio on every tile."""
+    am_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "aksharamala")
+    hdr_path = os.path.join(am_dir, "te_header.png")
+    if os.path.exists(hdr_path):
+        st.image(hdr_path, use_container_width=True)
+
+    achulu_items = [
+        ("te_01.png", "అ", "అమ్మ"), ("te_02.png", "ఆ", "ఆవు"), ("te_03.png", "ఇ", "ఇల్లు"),
+        ("te_04.png", "ఈ", "ఈగ"), ("te_05.png", "ఉ", "ఉడుత"), ("te_06.png", "ఊ", "ఊయల"),
+        ("te_07.png", "ఋ", "ఋషి"), ("te_08.png", "ఎ", "ఎలుక"), ("te_09.png", "ఏ", "ఏనుగు"),
+        ("te_10.png", "ఐ", "ఐదు"), ("te_11.png", "ఒ", "ఒంటె"), ("te_12.png", "ఓ", "ఓడ"),
+        ("te_13.png", "ఔ", "ఔషధము"), ("te_14.png", "అం", "అంగడి"), ("te_15.png", "అః", "అః"),
+    ]
+    st.markdown('<div style="background:#fffdf2; border:2px solid #fde68a; border-radius:20px; padding:14px;">', unsafe_allow_html=True)
+    for row_start in range(0, len(achulu_items), 5):
+        cols = st.columns(5, gap="small")
+        for idx, (fname, letter, word) in enumerate(achulu_items[row_start:row_start + 5]):
+            with cols[idx]:
+                fp = os.path.join(am_dir, fname)
+                if os.path.exists(fp):
+                    st.image(fp, use_container_width=True)
+                if st.button(f"🔊 {letter}", key=f"te_poster_snd_{row_start + idx}", use_container_width=True):
+                    st.session_state["akshara_vb_last"] = (f"{letter} — {word}", f"{letter} {word}")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    last_vb = st.session_state.get("akshara_vb_last")
+    if last_vb:
+        _play_akshara_voicebox_clip(last_vb[0], last_vb[1])
+
+
 def render_english_alphabet_module(student: Dict[str, Any]) -> None:
-    """Render complete English A-Z uppercase/lowercase, vowels/consonants, audio & recognition quiz."""
+    """Render exact A-Z illustrated poster grid with Voicebox Sushma audio, tracing & quiz."""
     st.markdown("#### 🔤 English A–Z Alphabet Explorer (Vowels, Consonants & Beginning Sounds)")
+    am_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "aksharamala")
+    hdr_path = os.path.join(am_dir, "en_header.png")
+    if os.path.exists(hdr_path):
+        st.image(hdr_path, use_container_width=True)
+
     filt = st.radio(
         "Filter Letters:",
         ["All (A–Z)", "Vowels Only (A, E, I, O, U)", "Consonants Only"],
@@ -221,16 +268,21 @@ def render_english_alphabet_module(student: Dict[str, Any]) -> None:
     elif "Consonants" in filt:
         alpha_list = [a for a in alpha_list if not a["is_vowel"]]
 
-    cards = [
-        {
-            "letter": f"{a['upper']} {a['lower']}",
-            "sub": "Vowel" if a["is_vowel"] else "Consonant",
-            "example": f"{a['emoji']} {a['word']}",
-            "speak": f"{a['upper']}. {a['upper']} is for {a['word']}",
-        }
-        for a in alpha_list
-    ]
-    render_interactive_letter_cards(cards, tts_lang="en-IN", height=320)
+    st.markdown('<div style="background:#fffdf2; border:2px solid #fde68a; border-radius:20px; padding:14px;">', unsafe_allow_html=True)
+    for row_start in range(0, len(alpha_list), 6):
+        cols = st.columns(6, gap="small")
+        for idx, item in enumerate(alpha_list[row_start:row_start + 6]):
+            with cols[idx]:
+                fp = os.path.join(am_dir, f"en_{item['upper']}.png")
+                if os.path.exists(fp):
+                    st.image(fp, use_container_width=True)
+                if st.button(f"🔊 {item['upper']}{item['lower']}", key=f"en_poster_snd_{item['upper']}", use_container_width=True):
+                    st.session_state["en_vb_last"] = (f"{item['upper']}. {item['upper']} is for {item['word']}", f"{item['upper']} — {item['word']}")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    last_en_vb = st.session_state.get("en_vb_last")
+    if last_en_vb:
+        _play_akshara_voicebox_clip(last_en_vb[0], last_en_vb[1])
 
     c_pad, c_quiz = st.columns([1.1, 1], gap="large")
     with c_pad:

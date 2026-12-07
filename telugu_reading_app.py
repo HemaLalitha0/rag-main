@@ -2812,11 +2812,7 @@ def render_akshara_phonics_lab():
             ]
             ui_comp.render_flashcard_carousel(fc_cards, tts_lang="te-IN", key_prefix="te_fc")
         elif te_mode == "అచ్చులు (Achulu - 16)":
-            ach_cards = [
-                {"letter": a["letter"], "sub": a["trans"], "example": a["example"], "speak": a["letter"]}
-                for a in engine.TELUGU_ACHULU
-            ]
-            ui_comp.render_interactive_letter_cards(ach_cards, tts_lang="te-IN", height=320)
+            ui_comp.render_telugu_aksharamala_poster_grid()
             if st.button("✅ Mark Achulu Practiced (+XP & Stars)", key="btn_te_ach_done", type="primary"):
                 res = learn_engine.record_learning_activity(
                     student_id=student["student_id"],
