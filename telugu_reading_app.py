@@ -92,6 +92,23 @@ def inject_custom_styles():
         .stApp {
             background: linear-gradient(120deg, #bae6fd 0%, #f0f9ff 35%, #fefce8 68%, #fde68a 100%) !important;
         }
+        /* Colorful Kid-Friendly Left Sidebar (Concept 1) */
+        section[data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #e0f2fe 0%, #fefce8 60%, #dcfce7 100%) !important;
+            border-right: 3px solid #7dd3fc !important;
+        }
+        section[data-testid="stSidebar"] .stButton > button {
+            border-radius: 16px !important;
+            font-weight: 800 !important;
+            border: 2px solid #bae6fd !important;
+            box-shadow: 0 3px 0 rgba(14, 116, 144, 0.14) !important;
+        }
+        section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+            background: linear-gradient(90deg, #2563eb 0%, #3b82f6 100%) !important;
+            color: #ffffff !important;
+            border-color: #1d4ed8 !important;
+            box-shadow: 0 4px 0 #1e40af !important;
+        }
         /* Floating White Pill Top Nav Bar (Concept 1) */
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) {
             background: #ffffff;
@@ -743,15 +760,16 @@ def render_sidebar():
         )
         student_nav_options = [
             ("student_dashboard", "1. Home & Learning World", "🏠"),
-            ("akshara_phonics_lab", "2. Aksharamala & Phonics", "🔤"),
-            ("stories_world", "3. Illustrated Stories", "📚"),
-            ("music_rhymes", "4. Music & Rhymes", "🎵"),
-            ("learning_games", "5. Interactive Games", "🎮"),
-            ("daily_challenges", "6. Daily Challenges & Badges", "📅"),
-            ("reading_assessment", "7. Reading & Listen-Follow", "🎙️"),
-            ("reading_analysis", "8. AI Reading Analysis", "🔍"),
-            ("assessment_results", "9. Results & Remedial Plan", "📊"),
-            ("bilingual_library", "10. Library, Quiz & Companion", "📖"),
+            ("reading_assessment", "2. Reading & Listen-Follow", "🎙️"),
+            ("reading_analysis", "3. AI Reading Analysis", "🔍"),
+            ("assessment_results", "4. Results & Remedial Plan", "📊"),
+            ("akshara_phonics_lab", "5. Aksharamala & Phonics", "🔤"),
+            ("stories_world", "6. Picture Book Stories", "📚"),
+            ("music_rhymes", "7. Music & Rhymes", "🎵"),
+            ("learning_games", "8. Games & Grammar", "🎮"),
+            ("daily_challenges", "9. Daily Challenges", "📅"),
+            ("reward_shop", "10. Robot Reward Shop", "🛍️"),
+            ("bilingual_library", "11. Library, Quiz & Companion", "📖"),
         ]
         for screen_key, label, icon in student_nav_options:
             is_active = st.session_state["active_screen"] == screen_key
@@ -3145,28 +3163,7 @@ def render_main_app():
     inject_custom_styles()
     init_session_state()
     render_header()
-    active_role_now = st.session_state.get("active_user_role", "Student")
-    curr_scr_now = st.session_state.get("active_screen", "student_dashboard")
-    if active_role_now == "Student" and curr_scr_now not in ("teacher_dashboard", "parent_dashboard"):
-        # Real kids-app UX: hide corporate left sidebar in Student Mode; navigation uses the Top Pill Bar & 3D World Cards
-        st.markdown(
-            """
-            <style>
-            section[data-testid="stSidebar"],
-            div[data-testid="stSidebarCollapsedControl"],
-            button[data-testid="stExpandSidebarButton"] {
-                display: none !important;
-            }
-            .block-container {
-                max-width: 1240px !important;
-                padding-top: 1.1rem !important;
-            }
-            </style>
-            """,
-            unsafe_allow_html=True,
-        )
-    else:
-        render_sidebar()
+    render_sidebar()
 
     current_screen = st.session_state["active_screen"]
 
