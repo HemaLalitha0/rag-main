@@ -888,34 +888,34 @@ def render_student_dashboard():
     sticker_icons = {"none": "", "sticker_star": "🌟", "sticker_lotus": "🪷", "sticker_rocket": "🚀"}
     buddy_badge = f"{outfit_icons.get(wallet['equipped']['outfit'], '')} {sticker_icons.get(wallet['equipped']['sticker'], '')}".strip()
 
-    # Combined Concept A+B+C: AksharaMitra Reading Universe Hero + Open Bilingual Storybook + 3D Depth
+    # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo & CTA inside
     with st.container(key="c1_hero_box"):
-        h_left, h_right = st.columns([1.45, 1.05], gap="medium")
+        h_left, h_right = st.columns([1.6, 1], gap="medium")
         with h_left:
             st.markdown(
                 f"""
                 <div>
-                    <span style="background: #ffd43b; color: #0f172a; padding: 5px 14px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
-                        📖 AKSHARAMITRA READING UNIVERSE • Welcome back, {safe_name}! ({_html.escape(student['grade'])})
+                    <span style="background: #fde047; color: #312e81; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
+                        ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
                     </span>
-                    <h1 style="margin: 12px 0 8px 0; color: #ffffff; font-size: 2.05rem; line-height: 1.18;">
-                        Every Child Deserves to Become a Confident Reader.
+                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.25rem; line-height: 1.15;">
+                        AksharaMitra Kids Academy
                     </h1>
-                    <p style="margin: 0 0 12px 0; color: #f0f9ff; font-size: 0.98rem; font-weight: 600;">
-                        Learn letters, discover words, explore stories &amp; build fluency in Telugu &amp; English • {safe_email}
+                    <p style="margin: 0 0 12px 0; color: #f3e8ff; font-size: 1.02rem; font-weight: 600;">
+                        Telugu &amp; English • Nursery–Class 10 • Email: {safe_email}
                     </p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            hc1, hc2, hc3 = st.columns([1.15, 1.25, 1.05])
+            hc1, hc2, hc3 = st.columns([1.2, 1.1, 1.1])
             with hc1:
-                if st.button("📖 Start Reading", key="c1_hero_adv_btn", use_container_width=True):
-                    st.session_state["active_screen"] = "reading_assessment"
+                if st.button("Start Today's Adventure", key="c1_hero_adv_btn", use_container_width=True):
+                    st.session_state["active_screen"] = "daily_challenges"
                     st.rerun()
             with hc2:
-                if st.button("📚 Explore Reading Library", key="c1_hero_read_btn", use_container_width=True):
-                    st.session_state["active_screen"] = "bilingual_library"
+                if st.button("🎙️ AI Reading Checkup", key="c1_hero_read_btn", use_container_width=True):
+                    st.session_state["active_screen"] = "reading_assessment"
                     st.rerun()
             with hc3:
                 if st.button(f"🛍️ Shop ({wallet['available_stars']} ⭐)", key="c1_hero_shop_btn", use_container_width=True):
@@ -924,23 +924,16 @@ def render_student_dashboard():
         with h_right:
             st.markdown(
                 f"""
-                <div style="background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%); border: 3px solid #ffffff; border-left: 12px solid #ffd43b; border-radius: 22px; padding: 14px 16px; box-shadow: 8px 12px 26px rgba(15,23,42,0.18);">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <span style="font-weight:800; color:#0099e5; font-size:0.86rem;">📖 Open Bilingual Storybook</span>
-                        <span style="background:#d1fae5; color:#065f46; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800;">{buddy_badge or '🤖 Buddy'}</span>
+                <div style="display:flex; align-items:center; justify-content:center; gap:14px; background: rgba(255,255,255,0.16); border-radius: 24px; padding: 14px 18px; border: 2px solid rgba(255,255,255,0.35);">
+                    <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#fde047; line-height:1.6;">
+                        అ<br>ఆ
                     </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr 0.9fr; gap:8px; align-items:center;">
-                        <div style="background:#e0f7ff; border-radius:12px; padding:10px; text-align:center;">
-                            <div style="font-size:1.85rem; font-weight:800; color:#0099e5;">అ</div>
-                            <div style="font-weight:800; color:#0f172a; font-size:0.78rem;">అమ్మ</div>
-                        </div>
-                        <div style="background:#fef9c3; border-radius:12px; padding:10px; text-align:center;">
-                            <div style="font-size:1.85rem; font-weight:800; color:#ff6b6b;">A</div>
-                            <div style="font-weight:800; color:#0f172a;font-size:0.78rem;">Apple</div>
-                        </div>
-                        <div style="text-align:center;">
-                            {robot_img_html.replace('width: 145px; height: 145px;', 'width: 78px; height: 78px;')}
-                        </div>
+                    <div style="text-align:center;">
+                        {robot_img_html}
+                        <div style="font-size:0.85rem; color:#fde047; font-weight:800; margin-top:4px;">{buddy_badge or '🤖 Buddy'}</div>
+                    </div>
+                    <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#bae6fd; line-height:1.6;">
+                        A<br>B
                     </div>
                 </div>
                 """,
@@ -1390,7 +1383,7 @@ def render_reading_assessment():
     ds.render_module_hero(
         f"🎙️ AI Reading Assessment: {passage['title']}",
         f"{passage.get('grade_band', passage.get('grade', 'Nursery–Class 10'))} • Target Pace: {passage['target_wpm']} Words/Min • Voice: Manideep",
-        badge_text="AKSHARAMITRA • READING STUDIO", theme="sky",
+        badge_text="CONCEPT 2 ACADEMY • READING STUDIO",
         icon="🎙️",
     )
     f_col1, f_col2 = st.columns([3, 1])
@@ -1691,7 +1684,7 @@ def render_reading_analysis():
     ds.render_module_hero(
         "🔍 AI Word-Level Reading Analysis",
         "Inspect word-by-word pronunciation accuracy, skipped words, and audio comparison.",
-        badge_text="AKSHARAMITRA • DIAGNOSTICS", theme="mint",
+        badge_text="CONCEPT 2 ACADEMY • DIAGNOSTICS",
         icon="🔍",
     )
     student = get_active_authenticated_student()
@@ -2092,7 +2085,7 @@ def render_assessment_results():
     ds.render_module_hero(
         "📊 Reading Results, Remedial Plan & Certificate",
         "View your AI reading score, WPM pace, personalized practice drills, and official certificate.",
-        badge_text="AKSHARAMITRA • RESULTS", theme="gold",
+        badge_text="CONCEPT 2 ACADEMY • RESULTS",
         icon="🏆",
     )
     student = get_active_authenticated_student()
@@ -2484,7 +2477,7 @@ def render_teacher_dashboard():
     ds.render_module_hero(
         "👩‍🏫 Teacher & Educator Reading Intelligence",
         f"Signed in as {active_user['name']} ({active_user['email'] or active_user['student_id']}) • Live Database Analytics",
-        badge_text="AKSHARAMITRA • EDUCATOR PORTAL", theme="ocean",
+        badge_text="CONCEPT 2 ACADEMY • EDUCATOR PORTAL",
         icon="👩‍🏫",
     )
 
@@ -2771,7 +2764,7 @@ def render_akshara_phonics_lab():
     ds.render_module_hero(
         "🔤 Telugu & English Akshara, Phonics & Tracing Lab",
         "Equal Bilingual Experience: Telugu Achulu, Hallulu, Guninthalu & Ottulu + English A–Z, Sound Blending, Tracing & Phoneme Mic Check",
-        badge_text="AKSHARAMITRA • ALPHABET & PHONICS", theme="coral",
+        badge_text="CONCEPT 2 ACADEMY • ALPHABET & PHONICS",
         icon="🔤",
     )
 

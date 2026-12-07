@@ -685,7 +685,7 @@ def render_learning_games_arcade(student: Dict[str, Any]) -> None:
     ds.render_module_hero(
         "🎮 Interactive Learning Games Arcade (ఆటలతో అభ్యాసం)",
         "Play Picture-to-Word, Missing Letter, Word Building, Memory Match, Sentence Order, Telugu Grammar & Story Games!",
-        badge_text="AKSHARAMITRA • PLAY & LEARN", theme="mint",
+        badge_text="CONCEPT 2 ACADEMY • PLAY & LEARN",
         icon="🎮",
     )
 
@@ -997,7 +997,7 @@ def render_daily_challenges_hub(student: Dict[str, Any]) -> None:
     ds.render_module_hero(
         "📅 Daily Learning Challenges & Weekly Goals (రోజువారీ అభ్యాస సవాళ్లు)",
         "Complete today's fun missions to earn Stars, XP, Streaks, and Achievement Badges!",
-        badge_text="AKSHARAMITRA • DAILY QUESTS", theme="gold",
+        badge_text="CONCEPT 2 ACADEMY • DAILY QUESTS",
         icon="📅",
     )
 
@@ -1316,7 +1316,7 @@ def render_picture_book_reader(student: Dict[str, Any]) -> None:
     ds.render_module_hero(
         "📚 Multi-Page Illustrated Picture Books (కథల పుస్తకాలు)",
         "Turn pages, explore custom illustrations on every page, listen with Hema's Voicebox narration, and earn Stars!",
-        badge_text="AKSHARAMITRA • STORY WORLD", theme="coral",
+        badge_text="CONCEPT 2 ACADEMY • STORY WORLD",
         icon="📖",
     )
     render_voice_badge("stories")
@@ -1471,7 +1471,7 @@ def render_robot_reward_shop(student: Dict[str, Any]) -> None:
     ds.render_module_hero(
         "🛍️ Robot Buddy Reward Shop (నక్షత్ర బహుమతులు)",
         f"Spend your earned Stars to unlock Robot Outfits, Stickers & Themes! • Available: {wallet['available_stars']} ⭐ (Earned: {wallet['earned_stars']} ⭐)",
-        badge_text="AKSHARAMITRA • REWARDS", theme="gold",
+        badge_text="CONCEPT 2 ACADEMY • REWARDS",
         icon="⭐",
     )
 
@@ -1621,7 +1621,7 @@ def render_help_guide() -> None:
     ds.render_module_hero(
         "❓ Help & How to Use AksharaMitra (సహాయం & మార్గదర్శి)",
         "Step-by-step instructions for Students, Parents, and Teachers — Telugu & English (Nursery to Class 10)",
-        badge_text="AKSHARAMITRA • USER GUIDE", theme="ocean",
+        badge_text="CONCEPT 2 ACADEMY • USER GUIDE",
         icon="📘",
     )
 
