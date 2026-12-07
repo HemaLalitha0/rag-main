@@ -1515,3 +1515,87 @@ def render_telugu_grammar_tab(student: Dict[str, Any]) -> None:
                     _celebrate_reward(res, "Podupu Katha")
                 else:
                     st.warning(f"Answer: **{r['answer']}**")
+
+
+# ============================================================================
+# HELP & USER GUIDE (STUDENTS, PARENTS, TEACHERS & AUDIO)
+# ============================================================================
+
+def render_help_guide() -> None:
+    """Render comprehensive, child-friendly Help & Instructions for Students, Parents, and Teachers."""
+    st.markdown(
+        """
+        <div style="background: linear-gradient(135deg, #0284c7 0%, #6366f1 55%, #ec4899 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 8px 20px rgba(2,132,199,0.2);">
+            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">❓ Help &amp; How to Use AksharaMitra (సహాయం &amp; మార్గదర్శి)</h2>
+            <p style="margin: 4px 0 0 0; color: #e0f2fe; font-size: 0.94rem;">
+                Step-by-step instructions for Students, Parents, and Teachers — Telugu &amp; English (Nursery to Class 10)
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    h1, h2 = st.columns(2, gap="large")
+    with h1:
+        st.markdown(
+            """
+            <div class="ecr-card" style="border-top: 5px solid #f43f5e;">
+              <h3 style="margin-top:0; color:#e11d48;">🎒 1. For Students (విద్యార్థుల కోసం)</h3>
+              <ol style="line-height:1.85; color:#1e293b; font-size:0.95rem;">
+                <li><b>Choose Language &amp; Class:</b> Use the top bar to pick <b>Telugu</b> or <b>English</b> and your class (<b>Nursery, LKG, UKG, or Class 1–10</b>).</li>
+                <li><b>Letters &amp; Phonics:</b> Tap any letter card to hear it, flip through the Flashcard Carousel, trace on the Writing Pad, and click <b>Score My Tracing</b>.</li>
+                <li><b>Picture Books:</b> Open <b>Stories</b>, turn pages with <b>Previous / Next</b>, learn vocabulary, and finish the quiz to earn Stars!</li>
+                <li><b>Games &amp; Daily Challenges:</b> Play 7+ games (with optional 45s Timer) and complete Daily Challenges to grow your Streak.</li>
+                <li><b>AI Reading Checkup:</b> Click <b>Reading &amp; Listen-Follow</b>, listen at Normal or Slow pace, record your voice, and get instant word-by-word feedback.</li>
+                <li><b>Robot Reward Shop:</b> Spend earned Stars ⭐ on Robot Outfits, Stickers, and Themes!</li>
+              </ol>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            """
+            <div class="ecr-card" style="border-top: 5px solid #10b981;">
+              <h3 style="margin-top:0; color:#059669;">👩‍🏫 3. For Teachers (ఉపాధ్యాయుల కోసం)</h3>
+              <ol style="line-height:1.85; color:#1e293b; font-size:0.95rem;">
+                <li>Click <b>Teacher</b> in the top bar (or left sidebar) and complete the quick Adult Verification check.</li>
+                <li>View live <b>Telugu vs. English</b> accuracy, WPM speed, fluency, and class-wide weak words.</li>
+                <li>Check <b>AI Intervention Recommendations</b> to see which students need extra phonics or slow-pace reading practice.</li>
+                <li>Use <b>Assign Reading Exercise</b> to publish homework passages to a specific class or individual student.</li>
+              </ol>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with h2:
+        st.markdown(
+            """
+            <div class="ecr-card" style="border-top: 5px solid #f59e0b;">
+              <h3 style="margin-top:0; color:#d97706;">👪 2. For Parents (తల్లిదండ్రుల కోసం)</h3>
+              <ol style="line-height:1.85; color:#1e293b; font-size:0.95rem;">
+                <li>Click <b>Parent</b> in the top bar (or left sidebar) and verify with the Math check or your 4-digit Parent PIN.</li>
+                <li><b>Monitor Progress:</b> Check completed assessments, average accuracy, streak days, and specific weak words.</li>
+                <li><b>10-Minute Evening Practice:</b> Use the 1-click Home Practice buttons to read a picture book or practice weak letters together.</li>
+                <li><b>Set Weekly Goals &amp; PIN:</b> Configure your child's 4-digit Parent PIN and download printable HTML progress reports.</li>
+                <li><b>Offline Mode:</b> Download the complete Bilingual Lesson Pack (<code>.json</code>) for practice without internet.</li>
+              </ol>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            """
+            <div class="ecr-card" style="border-top: 5px solid #8b5cf6;">
+              <h3 style="margin-top:0; color:#6d28d9;">🎙️ 4. Voice &amp; Audio Guide</h3>
+              <ul style="line-height:1.85; color:#1e293b; font-size:0.95rem;">
+                <li><b>Stories:</b> Hema (<code>h7112026-b84e-4e89-a29d-hemavoice01</code>)</li>
+                <li><b>Aksharamala &amp; Phonics:</b> Sushma (<code>s8dz6e36-b84e-4e89-a29d-sushmavoice01</code>)</li>
+                <li><b>Music &amp; Rhymes:</b> Chirag (<code>c7112026-b84e-4e89-a29d-chiragvoice01</code>)</li>
+                <li><b>Reading Assessment:</b> Manideep (<code>m7112026-b84e-4e89-a29d-manideepvoice01</code>)</li>
+                <li>When the Voicebox server (<code>127.0.0.1:17493</code>) is offline, you can optionally tick <b>Enable Explicit Browser Speech Assist</b> on any audio card.</li>
+              </ul>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )

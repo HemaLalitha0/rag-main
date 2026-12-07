@@ -87,8 +87,8 @@ def run_tests() -> None:
         t_stats = learn_engine.get_enhanced_teacher_analytics()
         check("Teacher analytics aggregates module stats & interventions", len(t_stats["module_stats"]) == 4 and t_stats["total_daily_challenges"] == 1 and len(t_stats["interventions"]) >= 1)
 
-        # Streamlit AppTest for all screens (including reward_shop and gated vs unlocked teacher_dashboard)
-        for screen in ("student_dashboard", "akshara_phonics_lab", "stories_world", "music_rhymes", "learning_games", "daily_challenges", "reward_shop"):
+        # Streamlit AppTest for all screens (including reward_shop, help_guide, and gated vs unlocked teacher/parent dashboards)
+        for screen in ("student_dashboard", "akshara_phonics_lab", "stories_world", "music_rhymes", "learning_games", "daily_challenges", "reward_shop", "help_guide"):
             at = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
             at.session_state["authenticated_user"] = user
             at.session_state["logged_in"] = True
@@ -105,13 +105,14 @@ def run_tests() -> None:
         gate_html = "\n".join(str(m.value) for m in at_gate.markdown)
         check("Adult gate blocks teacher_dashboard before verification", "Adult Verification Required" in gate_html and len(at_gate.exception) == 0)
 
-        at_t = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
-        at_t.session_state["authenticated_user"] = user
-        at_t.session_state["logged_in"] = True
-        at_t.session_state["active_screen"] = "teacher_dashboard"
-        at_t.session_state["adult_gate_unlocked"] = True
-        at_t.run()
-        check("Unlocked teacher_dashboard renders with 0 exceptions", len(at_t.exception) == 0, str(at_t.exception))
+        for adult_scr in ("teacher_dashboard", "parent_dashboard"):
+            at_a = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
+            at_a.session_state["authenticated_user"] = user
+            at_a.session_state["logged_in"] = True
+            at_a.session_state["active_screen"] = adult_scr
+            at_a.session_state["adult_gate_unlocked"] = True
+            at_a.run()
+            check(f"Unlocked {adult_scr} renders with 0 exceptions", len(at_a.exception) == 0, str(at_a.exception))
 
         # Priority 1: Multi-page Picture Books & unique per-page SVGs
         check("Picture Books catalog >= 4 with unique per-page SVGs", len(curr_data.PICTURE_BOOKS_CATALOG) >= 4 and len({p["svg"] for p in curr_data.PICTURE_BOOKS_CATALOG[0]["pages"]}) == len(curr_data.PICTURE_BOOKS_CATALOG[0]["pages"]))

@@ -137,6 +137,8 @@ def inject_custom_styles():
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button { background: #3b82f6 !important; }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(6) button { background: #8b5cf6 !important; }
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(7) button { background: #0f172a !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(8) button { background: #0d9488 !important; }
+        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(9) button { background: #ec4899 !important; }
 
         /* Hero Banner Box (Rainbow Storybook Gradient) */
         div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) {
@@ -637,15 +639,15 @@ def render_header():
     )
     with st.container():
         st.markdown('<span class="c1-pill-nav"></span>', unsafe_allow_html=True)
-        nav_cols = st.columns([2.2, 0.9, 0.9, 0.9, 0.9, 0.9, 0.95])
+        nav_cols = st.columns([2.0, 0.78, 0.78, 0.78, 0.78, 0.78, 0.85, 0.82, 0.72])
         with nav_cols[0]:
             st.markdown(
                 f"""
                 <div style="display:flex; align-items:center; gap:10px; padding:2px 0;">
                     {logo_html}
                     <div>
-                        <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.3rem; color:#0f172a; line-height:1.1;">AksharaMitra</div>
-                        <div style="font-size:0.72rem; color:#0284c7; font-weight:700;">అక్షరమిత్ర • SHR Trinity</div>
+                        <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.25rem; color:#0f172a; line-height:1.1;">AksharaMitra</div>
+                        <div style="font-size:0.7rem; color:#0284c7; font-weight:700;">అక్షరమిత్ర • SHR Trinity</div>
                     </div>
                 </div>
                 """,
@@ -658,12 +660,18 @@ def render_header():
             ("Games", "learning_games"),
             ("Rhymes", "music_rhymes"),
             ("Teacher", "teacher_dashboard"),
+            ("Parent", "parent_dashboard"),
+            ("Help", "help_guide"),
         ]
         for idx, (lbl, scr) in enumerate(pill_targets, start=1):
             with nav_cols[idx]:
                 if st.button(lbl, key=f"top_pill_{scr}", use_container_width=True):
                     if scr == "teacher_dashboard":
                         st.session_state["active_user_role"] = "Teacher"
+                    elif scr == "parent_dashboard":
+                        st.session_state["active_user_role"] = "Parent"
+                    elif scr == "student_dashboard":
+                        st.session_state["active_user_role"] = "Student"
                     st.session_state["active_screen"] = scr
                     st.rerun()
 
@@ -779,6 +787,7 @@ def render_sidebar():
             ("daily_challenges", "9. Daily Challenges", "📅"),
             ("reward_shop", "10. Robot Reward Shop", "🛍️"),
             ("bilingual_library", "11. Library, Quiz & Companion", "📖"),
+            ("help_guide", "12. Help & User Guide", "❓"),
         ]
         for screen_key, label, icon in student_nav_options:
             is_active = st.session_state["active_screen"] == screen_key
@@ -3101,6 +3110,26 @@ def render_parent_dashboard():
             for a in assignments[:3]:
                 st.info(f"📌 **{a['passage_title']}** ({a['language']} - {a['difficulty']})\n\nTeacher Note: *{a['notes']}*")
 
+        st.markdown("##### 🚀 Quick Parent Guided Practice (1-Click Launch)")
+        pg1, pg2 = st.columns(2)
+        with pg1:
+            if st.button("🎙️ Read Together (Slow Pace)", key="parent_go_read", use_container_width=True, type="primary"):
+                st.session_state["active_user_role"] = "Student"
+                st.session_state["active_screen"] = "reading_assessment"
+                st.rerun()
+            if st.button("📚 Read Picture Book", key="parent_go_story", use_container_width=True):
+                st.session_state["active_user_role"] = "Student"
+                st.session_state["active_screen"] = "stories_world"
+                st.rerun()
+        with pg2:
+            if st.button("🔤 Practice Weak Letters", key="parent_go_letters", use_container_width=True):
+                st.session_state["active_user_role"] = "Student"
+                st.session_state["active_screen"] = "akshara_phonics_lab"
+                st.rerun()
+            if st.button("❓ Parent Help Guide", key="parent_go_help", use_container_width=True):
+                st.session_state["active_screen"] = "help_guide"
+                st.rerun()
+
     with c_right:
         st.markdown("#### 📴 Offline Reading Mode (ఇంటర్నెట్ లేకుండా చదువుకునే సదుపాయం)")
         st.caption("Download bilingual lesson packs to practice offline on any phone or tablet, and sync progress when internet returns.")
@@ -3201,6 +3230,8 @@ def render_main_app():
         ui_comp.render_robot_reward_shop(get_active_authenticated_student())
     elif current_screen == "bilingual_library":
         render_bilingual_library()
+    elif current_screen == "help_guide":
+        ui_comp.render_help_guide()
     elif current_screen == "teacher_dashboard":
         if ui_comp.render_adult_gate(get_active_authenticated_student(), "Teacher Dashboard"):
             render_teacher_dashboard()
