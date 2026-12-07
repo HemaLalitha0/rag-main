@@ -77,49 +77,51 @@ def inject_custom_styles():
         /* Google Fonts Import for English & Telugu */
         @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Noto+Sans+Telugu:wght@400;500;700;800&display=swap');
 
-        /* Root Variables - Concept 2: Premium Interactive Kids Academy */
+        /* Root Variables - Concept 1: Playful Learning Universe */
         :root {
-            --gov-blue: #6d28d9;
-            --gov-navy: #312e81;
-            --gov-teal: #ec4899;
-            --gov-green: #10b981;
-            --gov-bg: #f5f3ff;
-            --gov-card-border: #ddd6fe;
+            --gov-blue: #0099e5;
+            --gov-navy: #00a8e8;
+            --gov-teal: #20c997;
+            --gov-green: #20c997;
+            --gov-coral: #ff6b6b;
+            --gov-yellow: #ffd43b;
+            --gov-bg: #e0f7ff;
+            --gov-card-border: #bae6fd;
             --text-dark: #0f172a;
             --text-muted: #475569;
         }
 
-        /* Concept 2 Soft Lavender-to-Sky Canvas */
+        /* Concept 1 Playful Sky-to-Sunbeam Canvas */
         .stApp {
-            background: linear-gradient(180deg, #ede9fe 0%, #f8fafc 52%, #e0f2fe 100%) !important;
+            background: linear-gradient(180deg, #e0f7ff 0%, #f8fdff 55%, #fefce8 100%) !important;
         }
-        /* Concept 2 Kids Academy Sidebar */
+        /* Concept 1 Playful Learning Sidebar */
         section[data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #ede9fe 0%, #ffffff 55%, #fce7f3 100%) !important;
-            border-right: 3px solid #c4b5fd !important;
+            background: linear-gradient(180deg, #e0f7ff 0%, #ffffff 55%, #fef9c3 100%) !important;
+            border-right: 3px solid #7dd3fc !important;
         }
         section[data-testid="stSidebar"] .stButton > button {
             border-radius: 16px !important;
             font-weight: 800 !important;
-            border: 2px solid #ddd6fe !important;
+            border: 2px solid #bae6fd !important;
             background: #ffffff !important;
-            color: #312e81 !important;
-            box-shadow: 0 3px 0 rgba(109, 40, 217, 0.12) !important;
+            color: #0f172a !important;
+            box-shadow: 0 3px 0 rgba(0, 153, 229, 0.14) !important;
         }
         section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
-            background: linear-gradient(90deg, #6d28d9 0%, #ec4899 100%) !important;
+            background: linear-gradient(90deg, #0099e5 0%, #00a8e8 100%) !important;
             color: #ffffff !important;
-            border-color: #6d28d9 !important;
-            box-shadow: 0 4px 0 #312e81 !important;
+            border-color: #0099e5 !important;
+            box-shadow: 0 4px 0 #0284c7 !important;
         }
-        /* Berry Indigo Top Navigation Bar (#312e81) */
+        /* Berry Blue Top Navigation Bar (#0099e5) */
         .st-key-c1_pill_nav {
-            background: #312e81;
+            background: #0099e5;
             border-radius: 22px;
             padding: 10px 20px;
-            box-shadow: 0 8px 24px rgba(49, 46, 129, 0.24);
+            box-shadow: 0 8px 24px rgba(0, 153, 229, 0.24);
             margin-bottom: 14px;
-            border: 2px solid #4f46e5;
+            border: 2px solid #38bdf8;
         }
         .st-key-c1_pill_nav button {
             border-radius: 999px !important;
@@ -127,64 +129,65 @@ def inject_custom_styles():
             border: none !important;
             font-weight: 800 !important;
             padding: 6px 10px !important;
-            box-shadow: 0 3px 0 rgba(15,23,42,0.22) !important;
+            box-shadow: 0 3px 0 rgba(15,23,42,0.18) !important;
         }
-        .st-key-top_pill_student_dashboard button { background: #6d28d9 !important; }
-        .st-key-top_pill_akshara_phonics_lab button { background: #ec4899 !important; }
-        .st-key-top_pill_stories_world button { background: #0ea5e9 !important; }
-        .st-key-top_pill_learning_games button { background: #10b981 !important; }
-        .st-key-top_pill_music_rhymes button { background: #8b5cf6 !important; }
-        .st-key-top_pill_teacher_dashboard button { background: #f59e0b !important; color: #1e1b4b !important; }
+        .st-key-top_pill_student_dashboard button { background: #00a8e8 !important; }
+        .st-key-top_pill_akshara_phonics_lab button { background: #ff6b6b !important; }
+        .st-key-top_pill_stories_world button { background: #ffd43b !important; color: #0f172a !important; }
+        .st-key-top_pill_learning_games button { background: #20c997 !important; }
+        .st-key-top_pill_music_rhymes button { background: #fb923c !important; }
+        .st-key-top_pill_teacher_dashboard button { background: #0284c7 !important; }
         .st-key-top_pill_parent_dashboard button { background: #14b8a6 !important; }
-        .st-key-top_pill_help_guide button { background: #db2777 !important; }
+        .st-key-top_pill_help_guide button { background: #f43f5e !important; }
 
-        /* Hero Banner Box (Concept 2 Purple-to-Pink 3D Gradient) */
+        /* Hero Banner Box (Concept 1 Berry Blue to Bright Blue 3D Gradient) */
         .st-key-c1_hero_box {
-            background: linear-gradient(135deg, #6d28d9 0%, #9333ea 50%, #ec4899 100%) !important;
+            background: linear-gradient(135deg, #0099e5 0%, #00a8e8 58%, #20c997 100%) !important;
             border-radius: 26px !important;
             padding: 24px 30px !important;
-            box-shadow: 0 12px 28px rgba(109, 40, 217, 0.26) !important;
+            border-bottom: 5px solid #ffd43b !important;
+            box-shadow: 0 12px 28px rgba(0, 153, 229, 0.24) !important;
             margin-bottom: 18px !important;
         }
         .st-key-c1_hero_box button {
-            background: #fde047 !important;
-            color: #312e81 !important;
+            background: #ffd43b !important;
+            color: #0f172a !important;
             border: none !important;
             border-radius: 999px !important;
             padding: 10px 18px !important;
             font-size: 0.96rem !important;
             font-weight: 800 !important;
-            box-shadow: 0 4px 0 #ca8a04 !important;
+            box-shadow: 0 4px 0 #eab308 !important;
         }
 
-        /* 5 Crisp White 3D Academy Category Cards */
+        /* 5 Balanced Playful Universe Category Cards */
         .st-key-c1_cat_cards button {
             min-height: 112px !important;
             border-radius: 22px !important;
-            color: #312e81 !important;
+            color: #0f172a !important;
             font-size: 1.02rem !important;
             font-weight: 800 !important;
             white-space: pre-line !important;
             line-height: 1.35 !important;
             background: #ffffff !important;
         }
-        .st-key-c1_cat_0 button { border: 2px solid #c4b5fd !important; border-top: 6px solid #6d28d9 !important; box-shadow: 0 6px 16px rgba(109,40,217,0.12) !important; }
-        .st-key-c1_cat_1 button { border: 2px solid #fbcfe8 !important; border-top: 6px solid #ec4899 !important; box-shadow: 0 6px 16px rgba(236,72,153,0.12) !important; }
-        .st-key-c1_cat_2 button { border: 2px solid #bae6fd !important; border-top: 6px solid #0ea5e9 !important; box-shadow: 0 6px 16px rgba(14,165,233,0.12) !important; }
-        .st-key-c1_cat_3 button { border: 2px solid #bbf7d0 !important; border-top: 6px solid #10b981 !important; box-shadow: 0 6px 16px rgba(16,185,129,0.12) !important; }
-        .st-key-c1_cat_4 button { border: 2px solid #fde68a !important; border-top: 6px solid #f59e0b !important; box-shadow: 0 6px 16px rgba(245,158,11,0.12) !important; }
+        .st-key-c1_cat_0 button { border: 2px solid #7dd3fc !important; border-top: 6px solid #0099e5 !important; box-shadow: 0 6px 16px rgba(0,153,229,0.12) !important; }
+        .st-key-c1_cat_1 button { border: 2px solid #fecdd3 !important; border-top: 6px solid #ff6b6b !important; box-shadow: 0 6px 16px rgba(255,107,107,0.12) !important; }
+        .st-key-c1_cat_2 button { border: 2px solid #fef08a !important; border-top: 6px solid #ffd43b !important; box-shadow: 0 6px 16px rgba(255,212,59,0.18) !important; }
+        .st-key-c1_cat_3 button { border: 2px solid #a7f3d0 !important; border-top: 6px solid #20c997 !important; box-shadow: 0 6px 16px rgba(32,201,151,0.12) !important; }
+        .st-key-c1_cat_4 button { border: 2px solid #bae6fd !important; border-top: 6px solid #00a8e8 !important; box-shadow: 0 6px 16px rgba(0,168,232,0.12) !important; }
 
-        /* Academy 3-Card Showcase */
+        /* Playful Learning Universe 3-Card Showcase */
         .st-key-tks_edu_section {
-            background: #312e81 !important;
+            background: #0099e5 !important;
             border-radius: 24px !important;
             padding: 24px 26px !important;
             margin: 16px 0 !important;
-            box-shadow: 0 10px 26px rgba(49, 46, 129, 0.22) !important;
+            box-shadow: 0 10px 26px rgba(0, 153, 229, 0.22) !important;
         }
-        .st-key-tks_edu_btn_0 button { background: linear-gradient(90deg,#6d28d9,#8b5cf6) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
-        .st-key-tks_edu_btn_1 button { background: linear-gradient(90deg,#ec4899,#f43f5e) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
-        .st-key-tks_edu_btn_2 button { background: linear-gradient(90deg,#0ea5e9,#10b981) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_0 button { background: linear-gradient(90deg,#ff6b6b,#fb923c) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_1 button { background: linear-gradient(90deg,#ffd43b,#f59e0b) !important; color: #0f172a !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
+        .st-key-tks_edu_btn_2 button { background: linear-gradient(90deg,#20c997,#00a8e8) !important; color: #ffffff !important; border: none !important; border-radius: 12px !important; font-weight: 800 !important; }
 
         @media (max-width: 768px) {
             .st-key-c1_pill_nav { border-radius: 18px; padding: 10px 12px; }
@@ -681,7 +684,7 @@ def render_header():
                     st.rerun()
 
     # Global Multilingual Search & Language/Grade Personalization Bar
-    all_grades = ["Nursery", "LKG", "UKG"] + [f"Class {i}" for i in range(1, 11)]
+    all_grades = ["Pre-Primary", "Nursery", "LKG", "UKG"] + [f"Class {i}" for i in range(1, 11)]
     curr_g = st.session_state.get("selected_grade", "Class 4")
     if curr_g not in all_grades:
         curr_g = "Class 4"
@@ -704,8 +707,23 @@ def render_header():
         g_cat_f = st.selectbox("Category", ["All", "Stories", "Letters", "Grammar", "Rhymes"], key="global_search_cat", label_visibility="collapsed")
     if g_query.strip():
         g_hits = learn_engine.global_search_content(g_query, language_filter="All", category_filter=g_cat_f)
+        import akshara_adaptive_engine as adaptive_eng
+        topic_res = adaptive_eng.search_and_adapt_topic(
+            query=g_query,
+            class_level=curr_g,
+            language=st.session_state.get("selected_language", "English"),
+            allow_llm_adaptation=False,
+        )
+        for lh in topic_res.get("local_hits", [])[:3]:
+            g_hits.insert(0, {
+                "category": f"{lh['class_level']} Library",
+                "language": lh["language"],
+                "title": lh["title"],
+                "screen": "bilingual_library",
+                "snippet": f"{lh['difficulty_tier']} • {lh['board']}",
+            })
         if not g_hits:
-            st.caption("No matching lessons or stories found.")
+            st.info(f"No exact match in quick index — open **My Learning Library** to search & adapt '{g_query}' for {curr_g}!")
         else:
             for hi, hit in enumerate(g_hits[:5]):
                 hc_l, hc_r = st.columns([4, 1])
@@ -2914,21 +2932,18 @@ def render_akshara_phonics_lab():
 # 8C. SCREEN 7: BILINGUAL READING LIBRARY (CLASSES 1-10), COMPREHENSION & AI COMPANION
 # ============================================================================
 def render_bilingual_library():
-    """Render Modules 6, 8, 15: Bilingual Reading Library (Classes 1-10), AI Comprehension Quiz & AI Reading Companion."""
+    """Render Modules 6, 8, 15: 14-Class Adaptive Learning Library, RAG+AI Topic Explorer, Quiz & Companion."""
     student = get_active_authenticated_student()
 
-    ds.render_module_hero(
-        "📚 Bilingual Reading Library (Nursery–Class 10), Quiz & AI Companion",
-        "Curated Telugu & English Stories, Poems, Science Lessons, Interactive Quizzes, and Your Robot Buddy Companion",
-        badge_text="CONCEPT 2 ACADEMY • LIBRARY & AI",
-        icon="📚",
-    )
-
-    tab_lib, tab_quiz, tab_comp = st.tabs([
-        "📖 1. Bilingual Reading Library (Classes 1–10)",
-        "🧠 2. AI Reading Comprehension Quiz",
-        "🤖 3. AI Reading Companion (అక్షరమిత్ర నేస్తం)",
+    tab_adaptive, tab_lib, tab_quiz, tab_comp = st.tabs([
+        "🌟 1. My Adaptive Class Library & Topic Search",
+        "📖 2. Bilingual Passage Bank",
+        "🧠 3. AI Reading Comprehension Quiz",
+        "🤖 4. AI Reading Companion (అక్షరమిత్ర నేస్తం)",
     ])
+
+    with tab_adaptive:
+        ui_comp.render_learning_library_world(student)
 
     with tab_lib:
         f1, f2, f3 = st.columns(3)
@@ -3196,13 +3211,13 @@ def render_parent_dashboard():
 # 9. FOOTER & MAIN ORCHESTRATOR
 # ============================================================================
 def render_footer():
-    """Render Concept 2 Berry Indigo Footer (#312e81)."""
+    """Render Concept 1 Berry Blue Footer (#0099e5)."""
     st.markdown(
         """
-        <div style="margin-top: 36px; padding: 22px 26px; background: #312e81; color: #ffffff; border-radius: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.88rem; box-shadow: 0 8px 20px rgba(49,46,129,0.2);">
+        <div style="margin-top: 36px; padding: 22px 26px; background: #0099e5; color: #ffffff; border-radius: 20px; border-top: 4px solid #ffd43b; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.88rem; box-shadow: 0 8px 20px rgba(0,153,229,0.22);">
             <div>
-                <b style="font-size: 1.1rem; color: #ffffff;">📖 AksharaMitra (అక్షరమిత్ర) — Kids Academy by SHR Trinity</b><br>
-                <span style="color: #ddd6fe;">Multilingual Telugu &amp; English Learning Platform (Nursery – Class 10)</span>
+                <b style="font-size: 1.1rem; color: #ffffff;">📖 AksharaMitra (అక్షరమిత్ర) — Playful Learning Universe by SHR Trinity</b><br>
+                <span style="color: #e0f2fe;">Multilingual Telugu &amp; English Learning Platform (Pre-Primary – Class 10)</span>
             </div>
             <div style="color: #fde047; font-weight: 700;">
                 Every Child Heard. Every Reader Empowered. • ప్రతి చిన్నారి స్వరం వినిపించాలి

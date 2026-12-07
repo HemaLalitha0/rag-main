@@ -1565,3 +1565,232 @@ def render_help_guide() -> None:
             """,
             unsafe_allow_html=True,
         )
+
+
+def render_learning_library_world(student: Dict[str, Any]) -> None:
+    """
+    Render 'My Learning Library & Adaptive Topic Explorer' (Engine 1 + Engine 3):
+    - 14 classes (Pre-Primary to Class 10) x Telugu & English x 5 Difficulty Tiers
+    - Verified NCERT / CBSE / SCERT Telangana / Cambridge metadata & provenance
+    - Real Topic Search backed by Class Library + Hybrid RAG + Level-Aware LLM
+    - Solar System multi-class differentiation showcase (Class 1, 3, 5, 8, 10)
+    - Multi-dimension Student Skill Profile + 7-Step Targeted Remedial Practice Queue
+    """
+    import html
+    import akshara_curriculum_library as curr_lib
+    import akshara_adaptive_engine as adaptive_eng
+    import aksharamitra_engine as read_eng
+
+    ds.render_module_hero(
+        title="My Learning Library & Adaptive Topic Search (నా అభ్యాస గ్రంథాలయం)",
+        subtitle="Class-wise Telugu & English Libraries (Pre-Primary – Class 10) • RAG + AI Topic Adaptation • Targeted Skill Practice",
+        badge_text="ENGINE 1 + ENGINE 3 • ADAPTIVE LIBRARY",
+        icon="📚",
+    )
+
+    sid = str(student.get("student_id") or "")
+    active_class = str(st.session_state.get("selected_grade") or student.get("grade") or "Class 4")
+    if active_class not in curr_lib.ALL_CLASS_LEVELS:
+        active_class = "Class 4"
+
+    # Top Filter Bar: Class, Language, Board, Difficulty, Cross-Class Exploration
+    f1, f2, f3, f4, f5 = st.columns([1.15, 0.95, 1.15, 1.0, 1.15])
+    with f1:
+        sel_cls = st.selectbox("🎓 Class Level", curr_lib.ALL_CLASS_LEVELS, index=curr_lib.ALL_CLASS_LEVELS.index(active_class), key="lib_cls_sel")
+        st.session_state["selected_grade"] = sel_cls
+    with f2:
+        default_lang = st.session_state.get("selected_lang", "English")
+        lang_idx = 0 if default_lang == "Telugu" else 1
+        sel_lang = st.selectbox("🌐 Language", curr_lib.SUPPORTED_LANGUAGES, index=lang_idx, key="lib_lang_sel")
+        st.session_state["selected_lang"] = sel_lang
+    with f3:
+        sel_board = st.selectbox("🏛️ Curriculum Board", ["All"] + curr_lib.SUPPORTED_BOARDS, key="lib_board_sel")
+    with f4:
+        sel_diff = st.selectbox("📶 Difficulty Tier", ["All"] + curr_lib.DIFFICULTY_TIERS, key="lib_diff_sel")
+    with f5:
+        explore_next = st.checkbox("🚀 Explore Next Class (+1)", value=False, key="lib_explore_next", help="Explore Challenge / Next Class material while keeping your enrolled class.")
+
+    lib_data = curr_lib.get_class_library(
+        class_level=sel_cls,
+        language=sel_lang,
+        difficulty_tier=sel_diff,
+        board=sel_board,
+        include_next_class=explore_next,
+    )
+
+    tab_browse, tab_search, tab_solar, tab_profile = st.tabs([
+        "📖 Class Library & Vocabulary",
+        "🔍 Real Topic Search (RAG + AI)",
+        "🪐 Solar System Multi-Class Demo",
+        "🎯 My Skill Profile & Targeted Drills",
+    ])
+
+    with tab_browse:
+        st.markdown(
+            f"""
+            <div style="background:#ffffff; border-left:5px solid #0099e5; border-radius:18px; padding:14px 18px; margin-bottom:14px; box-shadow:0 4px 12px rgba(0,153,229,0.08);">
+                <div style="font-size:0.82rem; font-weight:800; color:#0099e5;">
+                    {html.escape(lib_data['stage'])} • Board Reference: {html.escape(lib_data['board'])}
+                </div>
+                <div style="margin-top:4px; color:#0f172a; font-size:0.95rem;">
+                    <b>Phonics & Decoding Focus:</b> {html.escape(lib_data['phonics_focus'])}
+                </div>
+                <div style="margin-top:4px; color:#475569; font-size:0.88rem;">
+                    <b>Learning Outcome:</b> {html.escape(lib_data['learning_outcome'])}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        st.markdown("### 📘 Class Reading Passages")
+        if not lib_data["passages"]:
+            ds.render_branded_empty_state(
+                "No Passages Under This Filter",
+                "Try setting Difficulty Tier or Curriculum Board to 'All' to view all passages for this class.",
+            )
+        else:
+            for p_idx, p in enumerate(lib_data["passages"]):
+                meta = p.get("metadata", {})
+                st.markdown(
+                    f"""
+                    <div style="background:#ffffff; border:2px solid #bae6fd; border-radius:20px; padding:16px 20px; margin-bottom:12px;">
+                        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                            <span style="background:#e0f2fe; color:#0099e5; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">
+                                {html.escape(p['class_level'])} • {html.escape(p['difficulty_tier'])} • {html.escape(p['board'])}
+                            </span>
+                            <span style="background:#d1fae5; color:#065f46; padding:3px 10px; border-radius:999px; font-size:0.76rem; font-weight:700;">
+                                Provenance: {html.escape(p.get('verification_status', 'supplemental_original'))}
+                            </span>
+                        </div>
+                        <h4 style="margin:10px 0 6px 0; color:#0f172a;">{html.escape(p['title'])}</h4>
+                        <p style="font-size:1.05rem; line-height:1.7; color:#1e293b;">{html.escape(p['body_text'])}</p>
+                        <div style="font-size:0.8rem; color:#64748b;">
+                            Words: {meta.get('word_count', 0)} • Sentences: {meta.get('sentence_count', 1)} • Source: {html.escape(p.get('source_title') or p['board'])}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button("🎙️ Practice Reading This Passage", key=f"lib_assess_{p['item_id']}_{p_idx}", type="primary"):
+                    st.session_state["custom_assessment_passage"] = {
+                        "title": p["title"],
+                        "language": p["language"],
+                        "grade": p["class_level"],
+                        "reference_text": p["body_text"],
+                        "target_wpm": read_eng.get_target_wpm_for_class(p["class_level"], p["language"]),
+                    }
+                    st.session_state["active_screen"] = "reading_assessment"
+                    st.rerun()
+
+        st.markdown("### 🔤 Class Vocabulary Builder")
+        if lib_data["vocab"]:
+            v_cols = st.columns(min(2, len(lib_data["vocab"])))
+            for idx, v in enumerate(lib_data["vocab"]):
+                with v_cols[idx % len(v_cols)]:
+                    st.markdown(
+                        f"""
+                        <div style="background:#ffffff; border-top:4px solid #ffd43b; border-radius:18px; padding:14px; margin-bottom:10px; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+                            <div style="font-size:1.25rem; font-weight:800; color:#0099e5;">{html.escape(v['word'])}
+                                <span style="font-size:0.78rem; color:#64748b; font-weight:600;">({html.escape(v['difficulty_tier'])})</span>
+                            </div>
+                            <div style="color:#0f172a; margin-top:4px;"><b>Meaning:</b> {html.escape(v['meaning'])}</div>
+                            <div style="color:#475569; font-size:0.86rem; margin-top:3px;">
+                                <b>Syllables:</b> <code>{html.escape(v['syllable_split'])}</code> • <b>Pattern:</b> {html.escape(v['spelling_pattern'])}
+                            </div>
+                            <div style="color:#334155; font-size:0.88rem; margin-top:5px;"><i>"{html.escape(v['example_sentence'])}"</i></div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+        if lib_data["questions"]:
+            st.markdown("### 🧠 Quick Comprehension Check")
+            q_item = lib_data["questions"][0]
+            ans_pick = st.radio(q_item["question_text"], q_item["options"], key=f"lib_q_{q_item['question_id']}")
+            if st.button("✅ Check Answer", key=f"lib_q_btn_{q_item['question_id']}"):
+                if ans_pick == q_item["correct_answer"]:
+                    st.success(f"🌟 Great reasoning! {q_item['explanation']}")
+                else:
+                    st.info("Good try! Re-read the passage above carefully and look for the clue.")
+
+    with tab_search:
+        st.markdown("Search any topic (e.g., **Solar System**, **Water Cycle**, **Animals**, **Kakatiya**, **Forests**) — AksharaMitra retrieves from the class library, checks Hybrid RAG, and adapts to your selected Class & Language.")
+        s_col1, s_col2 = st.columns([3, 1])
+        with s_col1:
+            topic_q = st.text_input("Topic to explore:", value="Solar System", key="topic_search_box")
+        with s_col2:
+            st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+            do_search = st.button("🔎 Search & Adapt", type="primary", use_container_width=True, key="topic_search_btn")
+
+        if do_search and topic_q.strip():
+            with st.spinner(f"Adapting '{topic_q}' for {sel_cls} ({sel_lang})..."):
+                st.session_state["last_topic_search_res"] = adaptive_eng.search_and_adapt_topic(
+                    query=topic_q,
+                    class_level=sel_cls,
+                    language=sel_lang,
+                    board=sel_board if sel_board != "All" else "NCERT",
+                    difficulty_tier=sel_diff if sel_diff != "All" else "Intermediate",
+                    student_id=sid,
+                )
+        res = st.session_state.get("last_topic_search_res") or {}
+        if res:
+            adapted = res.get("adapted_lesson")
+            if adapted:
+                st.markdown(
+                    f"""
+                    <div style="background:#ffffff; border:2.5px solid #20c997; border-radius:20px; padding:18px 22px; margin-top:10px;">
+                        <span style="background:#d1fae5; color:#065f46; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">
+                            {html.escape(adapted['provenance'])} • Tailored for {html.escape(adapted['class_level'])} ({html.escape(adapted['language'])})
+                        </span>
+                        <h3 style="margin:10px 0 8px 0; color:#0099e5;">{html.escape(adapted['title'])}</h3>
+                        <p style="font-size:1.06rem; line-height:1.7; color:#0f172a;">{html.escape(adapted['passage'])}</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            if res.get("local_hits"):
+                st.caption(f"Found {len(res['local_hits'])} library match(es) across classes.")
+
+    with tab_solar:
+        st.markdown("Compare how **the exact same topic ('Solar System')** adapts automatically across **Class 1, Class 3, Class 5, Class 8, and Class 10** in Telugu & English:")
+        solar_rows = curr_lib.get_solar_system_multiclass_comparison(language=sel_lang)
+        for sr in solar_rows:
+            st.markdown(
+                f"""
+                <div style="background:#ffffff; border-left:5px solid #ff6b6b; border-radius:16px; padding:12px 16px; margin-bottom:10px;">
+                    <div style="font-weight:800; color:#0099e5;">{html.escape(sr['class_level'])} • {html.escape(sr['difficulty_tier'])} • {sr['word_count']} words</div>
+                    <div style="font-weight:700; color:#0f172a; margin-top:3px;">{html.escape(sr['title'])}</div>
+                    <div style="color:#334155; font-size:0.93rem; margin-top:4px;">{html.escape(sr['body_text'])}</div>
+                    <div style="color:#64748b; font-size:0.8rem; margin-top:4px;"><b>Key Words:</b> {html.escape(', '.join(sr['vocab_words']))}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    with tab_profile:
+        plan = adaptive_eng.get_adaptive_student_plan(sid, sel_cls, sel_lang)
+        st.info(f"**Adaptive Recommendation:** {plan['next_step']}")
+        skills = plan["skill_profile"]
+        if not skills:
+            ds.render_branded_empty_state(
+                "Skill Profile Waiting for Evidence",
+                "Complete 1 reading assessment to populate your independent Accuracy, Pronunciation, and Fluency scores.",
+                "🎙️ Go to Reading Assessment",
+                "reading_assessment",
+                key="skill_empty_btn",
+            )
+        else:
+            scols = st.columns(min(3, len(skills)))
+            for idx, sk in enumerate(skills):
+                with scols[idx % len(scols)]:
+                    st.metric(
+                        sk["skill_key"].replace("_", " ").title(),
+                        f"{sk['mastery_score']}%",
+                        f"{sk['current_level']} ({sk['evidence_count']} attempts)",
+                    )
+        drills = plan["active_targeted_drills"]
+        if drills:
+            st.markdown("### 🔁 7-Step Targeted Remedial Practice Queue")
+            for d in drills[:5]:
+                st.markdown(f"- **{d['target_item']}** (`{d['error_category']}`) — Current Step: `{d['stage'].upper()}` | Baseline: {d['baseline_score']}% -> Latest: {d['latest_score']}%")

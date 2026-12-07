@@ -388,6 +388,129 @@ def init_auth_tables():
     )
     cur.execute(
         """
+        CREATE TABLE IF NOT EXISTS akshara_curriculum_sources (
+            source_id TEXT PRIMARY KEY,
+            country TEXT NOT NULL,
+            board TEXT NOT NULL,
+            curriculum_name TEXT NOT NULL,
+            academic_year TEXT DEFAULT '2025-26',
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            license_note TEXT DEFAULT 'Official syllabus topic reference; original supplemental exercises.',
+            verification_status TEXT DEFAULT 'verified_curriculum_topic',
+            retrieved_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_content_items (
+            item_id TEXT PRIMARY KEY,
+            class_level TEXT NOT NULL,
+            language TEXT NOT NULL,
+            board TEXT DEFAULT 'NCERT',
+            difficulty_tier TEXT NOT NULL,
+            content_type TEXT NOT NULL,
+            topic TEXT NOT NULL,
+            title TEXT NOT NULL,
+            body_text TEXT NOT NULL,
+            syllable_data_json TEXT DEFAULT '{}',
+            metadata_json TEXT DEFAULT '{}',
+            source_id TEXT DEFAULT '',
+            verification_status TEXT DEFAULT 'supplemental_original',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_vocab_entries (
+            vocab_id TEXT PRIMARY KEY,
+            item_id TEXT DEFAULT '',
+            class_level TEXT NOT NULL,
+            language TEXT NOT NULL,
+            difficulty_tier TEXT NOT NULL,
+            word TEXT NOT NULL,
+            meaning TEXT NOT NULL,
+            pronunciation_guide TEXT DEFAULT '',
+            syllable_split TEXT DEFAULT '',
+            spelling_pattern TEXT DEFAULT '',
+            example_sentence TEXT DEFAULT '',
+            related_words_json TEXT DEFAULT '[]',
+            subject_tag TEXT DEFAULT 'Language'
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_comprehension_bank (
+            question_id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            class_level TEXT NOT NULL,
+            language TEXT NOT NULL,
+            skill_type TEXT NOT NULL,
+            question_text TEXT NOT NULL,
+            options_json TEXT NOT NULL,
+            correct_answer TEXT NOT NULL,
+            explanation TEXT DEFAULT ''
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_student_skill_profile (
+            student_id TEXT NOT NULL,
+            language TEXT NOT NULL,
+            skill_key TEXT NOT NULL,
+            current_level TEXT DEFAULT 'Developing',
+            mastery_score REAL DEFAULT 0.0,
+            confidence REAL DEFAULT 0.0,
+            evidence_count INTEGER DEFAULT 0,
+            strengths_json TEXT DEFAULT '[]',
+            weaknesses_json TEXT DEFAULT '[]',
+            recommended_next_json TEXT DEFAULT '{}',
+            last_assessed_at TIMESTAMP DEFAULT (datetime('now')),
+            PRIMARY KEY (student_id, language, skill_key)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_targeted_practice_queue (
+            queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            language TEXT NOT NULL,
+            target_item TEXT NOT NULL,
+            error_category TEXT NOT NULL,
+            stage TEXT DEFAULT 'explain',
+            attempts INTEGER DEFAULT 0,
+            baseline_score REAL DEFAULT 0.0,
+            latest_score REAL DEFAULT 0.0,
+            status TEXT DEFAULT 'active',
+            updated_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, language, target_item, error_category)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_learning_recommendations (
+            rec_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            class_level TEXT NOT NULL,
+            difficulty_tier TEXT NOT NULL,
+            language TEXT NOT NULL,
+            title TEXT NOT NULL,
+            reason_evidence TEXT NOT NULL,
+            target_screen TEXT NOT NULL,
+            target_item_id TEXT DEFAULT '',
+            priority INTEGER DEFAULT 1,
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS mockmate_interview_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_email TEXT NOT NULL,
@@ -1862,14 +1985,15 @@ def render_auth_page(
         st.markdown(
             """
             <style>
-            .stApp { background: linear-gradient(180deg, #ede9fe 0%, #f8fafc 55%, #e0f2fe 100%) !important; }
+            .stApp { background: linear-gradient(180deg, #e0f7ff 0%, #f8fdff 55%, #fefce8 100%) !important; }
             .shr-auth-header {
-                background: linear-gradient(135deg, #312e81 0%, #6d28d9 55%, #ec4899 100%) !important;
+                background: linear-gradient(135deg, #0099e5 0%, #00a8e8 58%, #20c997 100%) !important;
                 border-radius: 22px !important; padding: 20px 24px !important;
-                box-shadow: 0 10px 24px rgba(109, 40, 217, 0.22) !important; margin-bottom: 14px !important;
+                border-bottom: 4px solid #ffd43b !important;
+                box-shadow: 0 10px 24px rgba(0, 153, 229, 0.22) !important; margin-bottom: 14px !important;
             }
             .shr-auth-title { color: #ffffff !important; }
-            .shr-auth-subtitle { color: #f3e8ff !important; }
+            .shr-auth-subtitle { color: #f0f9ff !important; }
             </style>
             """,
             unsafe_allow_html=True,

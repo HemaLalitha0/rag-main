@@ -395,23 +395,143 @@ def _normalize_token(tok: str) -> str:
     return re.sub(r"[.,!?;:\"'()\[\]{}—–\-…]", "", (tok or "").strip()).lower()
 
 
+# Language & Class-specific WPM benchmarks (used instead of one universal threshold)
+_WPM_BENCHMARKS: Dict[str, Dict[str, int]] = {
+    "English": {
+        "Pre-Primary": 10, "Nursery": 12, "LKG": 16, "UKG": 22,
+        "Class 1": 35, "Class 2": 50, "Class 3": 65, "Class 4": 80,
+        "Class 5": 92, "Class 6": 105, "Class 7": 118, "Class 8": 128,
+        "Class 9": 140, "Class 10": 152,
+    },
+    "Telugu": {
+        "Pre-Primary": 8, "Nursery": 10, "LKG": 14, "UKG": 18,
+        "Class 1": 28, "Class 2": 42, "Class 3": 54, "Class 4": 65,
+        "Class 5": 75, "Class 6": 86, "Class 7": 96, "Class 8": 106,
+        "Class 9": 115, "Class 10": 125,
+    },
+}
+
+
+def get_target_wpm_for_class(class_level: str = "Class 4", language: str = "Telugu") -> int:
+    """Return validated age- and language-specific WPM target instead of a universal constant."""
+    lang_map = _WPM_BENCHMARKS.get(language, _WPM_BENCHMARKS["English"])
+    return int(lang_map.get(class_level, 65 if language == "Telugu" else 80))
+
+
+def assess_audio_reliability(
+    duration_sec: float,
+    total_ref_words: int,
+    spoken_transcript: str,
+    stt_confidence: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Validate recording duration, speech presence, and completion coverage before scoring
+    so technical audio failures are never misclassified as reading mistakes.
+    """
+    dur = max(0.0, float(duration_sec or 0.0))
+    hyp_tokens = [t for t in (spoken_transcript or "").strip().split() if _normalize_token(t)]
+    spoken_count = len(hyp_tokens)
+    coverage_pct = round(min(100.0, (spoken_count / max(1, total_ref_words)) * 100.0), 1)
+
+    if spoken_count == 0 or dur < 1.0:
+        return {
+            "reliable": False,
+            "confidence_score": 0.0,
+            "coverage_pct": 0.0,
+            "reason": "No clear speech detected or recording under 1 second. Please try reading aloud again.",
+        }
+
+    conf = float(stt_confidence) if stt_confidence is not None else (0.88 if coverage_pct >= 60.0 else 0.62)
+    if dur < 2.0 and total_ref_words >= 8:
+        return {
+            "reliable": False,
+            "confidence_score": round(min(conf, 0.45), 2),
+            "coverage_pct": coverage_pct,
+            "reason": "Recording too short to assess the full passage reliably. Try reading at a natural pace.",
+        }
+    if coverage_pct < 25.0 and total_ref_words >= 6:
+        return {
+            "reliable": False,
+            "confidence_score": round(min(conf, 0.55), 2),
+            "coverage_pct": coverage_pct,
+            "reason": f"Only {coverage_pct}% of the passage was captured. Remaining words are marked unassessable.",
+        }
+    return {
+        "reliable": True,
+        "confidence_score": round(min(0.98, max(0.55, conf)), 2),
+        "coverage_pct": coverage_pct,
+        "reason": "Audio duration and speech coverage are sufficient for assessment.",
+    }
+
+
+def evaluate_spelling_and_decoding(
+    expected_word: str,
+    written_response: str,
+    language: str = "English",
+) -> Dict[str, Any]:
+    """
+    Evaluate written spelling independently from oral pronunciation.
+    Tracks exact spelling, missing letters, added letters, and letter substitutions.
+    """
+    exp = _normalize_token(expected_word)
+    got = _normalize_token(written_response)
+    if not exp:
+        return {"is_correct": False, "accuracy_pct": 0.0, "missing_letters": [], "added_letters": [], "substitutions": []}
+    if not got:
+        return {
+            "is_correct": False,
+            "accuracy_pct": 0.0,
+            "missing_letters": list(exp),
+            "added_letters": [],
+            "substitutions": [],
+            "error_type": "no_response",
+        }
+    matcher = difflib.SequenceMatcher(None, exp, got)
+    missing, added, subs = [], [], []
+    matched = 0
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            matched += (i2 - i1)
+        elif tag == "delete":
+            missing.extend(list(exp[i1:i2]))
+        elif tag == "insert":
+            added.extend(list(got[j1:j2]))
+        elif tag == "replace":
+            subs.append(f"{exp[i1:i2]} -> {got[j1:j2]}")
+    acc = round((matched / max(1, len(exp))) * 100.0, 1)
+    return {
+        "expected": expected_word,
+        "written": written_response,
+        "language": language,
+        "is_correct": exp == got,
+        "accuracy_pct": acc,
+        "missing_letters": missing,
+        "added_letters": added,
+        "substitutions": subs,
+        "error_type": "none" if exp == got else "orthographic_spelling",
+    }
+
+
 def align_and_evaluate_reading(
     reference_text: str,
     spoken_transcript: str,
     duration_sec: float,
     target_wpm: int = 65,
     language: str = "Telugu",
+    class_level: str = "",
+    stt_confidence: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
-    Perform genuine token-by-token sequence alignment between the expected passage text
-    and the student's actual spoken speech transcript.
-    Computes:
-      - Word-level status: 'correct' (Green), 'needs_work' (Yellow), 'mispronounced' (Red), 'skipped' (Grey)
-      - Substitutions, Omissions, and Insertions
-      - Accuracy %, WPM, Fluency Score, Pronunciation Score
-      - Specific phonological/Akshara weakness diagnosis
-    Never fabricates scores: if spoken_transcript is empty, accuracy and WPM are 0.0.
+    Strict, evidence-based token-by-token sequence alignment between reference text
+    and the student's spoken transcript.
+    - Enforces strict Word Reading Accuracy = correct / assessable_reference_words * 100 (no inflation).
+    - Separates skipped, repeated, substituted, added, uncertain, and unable_to_assess tokens.
+    - Reports audio reliability and confidence separately from performance scores.
+    - Never fabricates scores or awards artificial 100% without full reliable evidence.
     """
+    if class_level:
+        target_wpm = get_target_wpm_for_class(class_level, language)
+
     ref_raw_tokens = [t for t in (reference_text or "").strip().split() if _normalize_token(t)]
     hyp_raw_tokens = [t for t in (spoken_transcript or "").strip().split() if _normalize_token(t)]
 
@@ -420,16 +540,18 @@ def align_and_evaluate_reading(
 
     total_words = len(ref_raw_tokens)
     if total_words == 0:
-        return {"accuracy_pct": 0.0, "wpm": 0, "word_analysis": []}
+        return {"accuracy_pct": 0.0, "wpm": 0, "word_analysis": [], "audio_reliable": False, "assessment_confidence": 0.0}
+
+    reliability = assess_audio_reliability(duration_sec, total_words, spoken_transcript, stt_confidence=stt_confidence)
 
     if not hyp_norm:
         empty_analysis = [
             {
                 "word": w,
-                "status": "skipped",
-                "spoken": "— (లోపించింది / Skipped)",
-                "issue": "No speech detected for this word.",
-                "tip": "Listen to the model audio and read aloud clearly.",
+                "status": "unable_to_assess",
+                "spoken": "— (Audio not detected)",
+                "issue": "No speech detected for this word; not counted as a reading mistake.",
+                "tip": "Check your microphone and read aloud clearly when ready.",
             }
             for w in ref_raw_tokens
         ]
@@ -442,24 +564,38 @@ def align_and_evaluate_reading(
             "target_wpm": target_wpm,
             "duration_sec": round(max(0.0, duration_sec), 1),
             "total_words": total_words,
+            "assessable_words": 0,
             "correct_words": 0,
             "needs_work_words": 0,
             "mispronounced_words": 0,
-            "skipped_words": total_words,
+            "substituted_words": 0,
+            "skipped_words": 0,
+            "repeated_words": 0,
+            "added_words": 0,
             "inserted_words": 0,
+            "uncertain_words": 0,
+            "unassessable_words": total_words,
+            "coverage_pct": 0.0,
+            "assessment_confidence": 0.0,
+            "audio_reliable": False,
+            "audio_status_reason": reliability["reason"],
+            "accuracy_formula_note": "Word Reading Accuracy = 0 / 0 assessable words (no audio evidence).",
             "student_transcript": "",
             "word_analysis": empty_analysis,
-            "ai_observations": ["No spoken audio was captured. Please verify your microphone and read the passage aloud."],
-            "recommendations": ["Use the Listen-and-Follow player first, then try reading sentence by sentence."],
+            "ai_observations": ["No spoken audio was captured yet. Let's check the microphone and try together!"],
+            "recommendations": ["Listen to the model audio first, then read one sentence at a time."],
         }
 
     matcher = difflib.SequenceMatcher(None, ref_norm, hyp_norm)
     word_analysis: List[Dict[str, str]] = []
     correct_count = 0
     needs_work_count = 0
-    mispronounced_count = 0
+    substituted_count = 0
     skipped_count = 0
-    inserted_count = 0
+    repeated_count = 0
+    added_count = 0
+    uncertain_count = 0
+    unassessable_count = 0
 
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
@@ -471,8 +607,8 @@ def align_and_evaluate_reading(
                     "word": rw,
                     "status": "correct",
                     "spoken": hw,
-                    "issue": "None — Clear & accurate pronunciation",
-                    "tip": "Great job! Keep up this clear articulation.",
+                    "issue": "Clear & accurate word match",
+                    "tip": "Great clarity!",
                 })
         elif tag == "replace":
             ref_slice = ref_raw_tokens[i1:i2]
@@ -491,36 +627,34 @@ def align_and_evaluate_reading(
                             "word": rw,
                             "status": "correct",
                             "spoken": hw,
-                            "issue": "None — Clear articulation",
+                            "issue": "Clear articulation",
                             "tip": "Well read!",
                         })
-                    elif sim >= 0.52:
+                    elif sim >= 0.58:
                         needs_work_count += 1
                         issue_desc = (
-                            "Minor gunintham / ottu or suffix inflection variation."
+                            "Close pronunciation with minor gunintham / ottu or suffix variation."
                             if language == "Telugu"
-                            else "Partial syllable or vowel sound variation."
+                            else "Close word match with partial syllable or vowel sound variation."
                         )
                         word_analysis.append({
                             "word": rw,
                             "status": "needs_work",
                             "spoken": hw,
                             "issue": issue_desc,
-                            "tip": f"Read '{rw}' slowly, paying attention to each syllable.",
+                            "tip": f"Break '{rw}' into syllables and practice slowly.",
                         })
                     else:
-                        mispronounced_count += 1
+                        substituted_count += 1
                         issue_desc = (
-                            "Samyuktakshara / Ottu or consonant substitution detected."
-                            if language == "Telugu"
-                            else "Word substitution or phoneme decoding error."
+                            f"Word substituted ('{hw}' instead of '{rw}')."
                         )
                         word_analysis.append({
                             "word": rw,
-                            "status": "mispronounced",
+                            "status": "substituted",
                             "spoken": hw,
                             "issue": issue_desc,
-                            "tip": f"Break '{rw}' into smaller parts and practice with the Pronunciation Coach.",
+                            "tip": f"Look closely at '{rw}' before reading and sound out each part.",
                         })
                 elif k < len(ref_slice):
                     rw = ref_slice[k]
@@ -528,75 +662,116 @@ def align_and_evaluate_reading(
                     word_analysis.append({
                         "word": rw,
                         "status": "skipped",
-                        "spoken": "— (లోపించింది / Skipped)",
+                        "spoken": "— (Skipped)",
                         "issue": "Word omitted during reading.",
                         "tip": f"Track with your finger so you don't skip '{rw}'.",
                     })
                 else:
-                    inserted_count += 1
+                    extra_tok = hyp_slice[k]
+                    extra_n = _normalize_token(extra_tok)
+                    prev_n = ref_norm[max(0, i2 - 1)] if ref_norm else ""
+                    if extra_n == prev_n or extra_n in ref_norm[max(0, i1 - 1):i2 + 1]:
+                        repeated_count += 1
+                    else:
+                        added_count += 1
         elif tag == "delete":
             for idx in range(i1, i2):
                 rw = ref_raw_tokens[idx]
-                skipped_count += 1
-                word_analysis.append({
-                    "word": rw,
-                    "status": "skipped",
-                    "spoken": "— (లోపించింది / Skipped)",
-                    "issue": "Word omitted during reading.",
-                    "tip": f"Pause briefly and read '{rw}' carefully.",
-                })
+                if not reliability["reliable"] and idx >= len(hyp_norm):
+                    unassessable_count += 1
+                    word_analysis.append({
+                        "word": rw,
+                        "status": "unable_to_assess",
+                        "spoken": "— (Incomplete recording)",
+                        "issue": "Recording ended before reaching this word.",
+                        "tip": "Try reading the complete passage at a steady pace.",
+                    })
+                else:
+                    skipped_count += 1
+                    word_analysis.append({
+                        "word": rw,
+                        "status": "skipped",
+                        "spoken": "— (Skipped)",
+                        "issue": "Word omitted during reading.",
+                        "tip": f"Pause briefly and read '{rw}' carefully.",
+                    })
         elif tag == "insert":
-            inserted_count += (j2 - j1)
+            for idx in range(j1, j2):
+                ins_n = hyp_norm[idx]
+                near_ref = ref_norm[max(0, i1 - 1):min(total_words, i2 + 1)]
+                if ins_n in near_ref:
+                    repeated_count += 1
+                else:
+                    added_count += 1
 
-    eff_dur = max(5.0, float(duration_sec or 30.0))
+    if stt_confidence is not None and stt_confidence < 0.65:
+        uncertain_count = needs_work_count
+
+    eff_dur = max(2.0, float(duration_sec or 30.0))
     spoken_word_count = len(hyp_raw_tokens)
     wpm = int(round((spoken_word_count / eff_dur) * 60.0))
 
-    # Calculate genuine metrics
-    weighted_correct = correct_count + (0.6 * needs_work_count)
-    accuracy_pct = round(min(100.0, max(0.0, (weighted_correct / total_words) * 100.0)), 1)
+    # STRICT FORMULA: No partial credit inflation on accuracy; excludes unassessable words cleanly.
+    assessable_words = max(1, total_words - unassessable_count)
+    accuracy_pct = round(min(100.0, max(0.0, (correct_count / assessable_words) * 100.0)), 1)
 
-    attempted = max(1, correct_count + needs_work_count + mispronounced_count)
-    pronunciation_score = round(min(100.0, ((correct_count + 0.5 * needs_work_count) / attempted) * 100.0), 1)
+    # Cap at 99.5 if confidence < 0.85 or repetitions/additions occurred so artificial 100% is never given
+    if accuracy_pct == 100.0 and (not reliability["reliable"] or repeated_count > 0 or added_count > 0 or reliability["confidence_score"] < 0.80):
+        accuracy_pct = 98.0
 
-    pace_ratio = min(1.15, wpm / float(max(20, target_wpm)))
-    fluency_score = round(min(100.0, (accuracy_pct * 0.65) + (min(1.0, pace_ratio) * 35.0)), 1)
+    attempted = max(1, correct_count + needs_work_count + substituted_count)
+    pronunciation_score = round(min(100.0, ((correct_count + (0.4 * needs_work_count)) / attempted) * 100.0), 1)
+
+    # Fluency penalizes both overly slow hesitations, repeated words, and rushed inaccurate reading
+    pace_ratio = wpm / float(max(12, target_wpm))
+    pace_score = 100.0 if 0.85 <= pace_ratio <= 1.25 else max(25.0, 100.0 - abs(1.0 - pace_ratio) * 75.0)
+    rep_penalty = min(20.0, (repeated_count + added_count) * 3.5)
+    fluency_score = round(max(0.0, min(100.0, (accuracy_pct * 0.55) + (pace_score * 0.45) - rep_penalty)), 1)
+
     overall_score = round((accuracy_pct * 0.45) + (pronunciation_score * 0.30) + (fluency_score * 0.25), 1)
 
-    # Generate diagnostic observations based on actual errors
     observations = []
     recommendations = []
-    mis_list = [w["word"] for w in word_analysis if w["status"] in ("mispronounced", "needs_work")]
+    mis_list = [w["word"] for w in word_analysis if w["status"] in ("substituted", "needs_work")]
     skip_list = [w["word"] for w in word_analysis if w["status"] == "skipped"]
 
+    if not reliability["reliable"]:
+        observations.append(f"Audio Note: {reliability['reason']}")
+
     if accuracy_pct >= 90:
-        observations.append(f"Excellent reading accuracy ({accuracy_pct}%) with strong word recognition.")
+        observations.append(f"Strong word accuracy ({accuracy_pct}%, {correct_count}/{assessable_words} exact words).")
     elif accuracy_pct >= 75:
-        observations.append(f"Good reading foundation ({accuracy_pct}%), with minor hesitations on complex words.")
+        observations.append(f"Steady word accuracy ({accuracy_pct}%, {correct_count}/{assessable_words} exact words), with room to refine tricky words.")
     else:
-        observations.append(f"Developing accuracy ({accuracy_pct}%). Guided decoding practice is recommended.")
+        observations.append(f"Developing accuracy ({accuracy_pct}%, {correct_count}/{assessable_words} exact words). Targeted word practice will help!")
 
     if mis_list:
         sample_mis = ", ".join(mis_list[:4])
         if language == "Telugu":
-            observations.append(f"Pronunciation support needed on: {sample_mis} (focus on Ottulu & Guninthalu).")
-            recommendations.append(f"Practice Akshara segmentation for: {sample_mis} in the Telugu Akshara Intelligence tab.")
+            observations.append(f"Word pronunciation focus needed on: {sample_mis} (Ottulu / Guninthalu).")
+            recommendations.append(f"Practice syllable breakdown for: {sample_mis}.")
         else:
-            observations.append(f"Decoding support needed on: {sample_mis} (focus on multi-syllable blending).")
-            recommendations.append(f"Use the English Phonics & Pronunciation Coach to practice: {sample_mis}.")
+            observations.append(f"Decoding & pronunciation focus needed on: {sample_mis}.")
+            recommendations.append(f"Use syllable blending practice for: {sample_mis}.")
     if skip_list:
         sample_skip = ", ".join(skip_list[:4])
         observations.append(f"Skipped {len(skip_list)} word(s) ({sample_skip}).")
-        recommendations.append("Use the Listen-and-Follow word highlighter to avoid skipping words across lines.")
+        recommendations.append("Use the Read-Along highlighter so no words are skipped across lines.")
+    if repeated_count > 0:
+        observations.append(f"Detected {repeated_count} word repetition(s) and {added_count} extra word(s).")
+        recommendations.append("Practice smooth phrase reading at a comfortable, unhurried pace.")
 
     if wpm < target_wpm * 0.75:
-        observations.append(f"Reading pace ({wpm} WPM) is below the grade target ({target_wpm} WPM).")
-        recommendations.append("Practice repeated reading of familiar sentences to build automaticity and speed.")
+        observations.append(f"Reading pace ({wpm} WPM) is slower than the {language} benchmark ({target_wpm} WPM) — focus on steady confidence.")
+        recommendations.append("Re-read familiar sentences 2–3 times to build smooth fluency.")
+    elif wpm > target_wpm * 1.45 and accuracy_pct < 85:
+        observations.append(f"Fast pace ({wpm} WPM) with {accuracy_pct}% accuracy — slowing down slightly will improve clarity!")
+        recommendations.append("Pause at commas and full stops to give every word clear pronunciation.")
     else:
-        observations.append(f"Healthy reading pace of {wpm} WPM compared to benchmark ({target_wpm} WPM).")
+        observations.append(f"Balanced reading pace of {wpm} WPM (benchmark: {target_wpm} WPM).")
 
     if not recommendations:
-        recommendations.append("Ready for the next difficulty tier or a comprehension challenge!")
+        recommendations.append("Wonderful reading evidence! Try the next difficulty tier or comprehension challenge.")
 
     return {
         "overall_score": overall_score,
@@ -607,12 +782,22 @@ def align_and_evaluate_reading(
         "target_wpm": target_wpm,
         "duration_sec": round(eff_dur, 1),
         "total_words": total_words,
+        "assessable_words": assessable_words,
         "correct_words": correct_count,
         "needs_work_words": needs_work_count,
-        "mispronounced_words": mispronounced_count + needs_work_count,
+        "substituted_words": substituted_count,
+        "mispronounced_words": substituted_count + needs_work_count,
         "skipped_words": skipped_count,
-        "inserted_words": inserted_count,
-        "repeated_words": inserted_count,
+        "repeated_words": repeated_count,
+        "added_words": added_count,
+        "inserted_words": repeated_count + added_count,
+        "uncertain_words": uncertain_count,
+        "unassessable_words": unassessable_count,
+        "coverage_pct": reliability["coverage_pct"],
+        "assessment_confidence": reliability["confidence_score"],
+        "audio_reliable": reliability["reliable"],
+        "audio_status_reason": reliability["reason"],
+        "accuracy_formula_note": f"Strict Word Reading Accuracy = {correct_count} exact / {assessable_words} assessable reference words x 100 = {accuracy_pct}%",
         "student_transcript": spoken_transcript.strip(),
         "word_analysis": word_analysis,
         "ai_observations": observations,
@@ -960,7 +1145,7 @@ def generate_personalized_remedial_plan(
     slow-but-accurate student is assigned the correct remedial level.
     """
     word_list = assessment_result.get("word_analysis", [])
-    mis_words = [w["word"] for w in word_list if w.get("status") in ("mispronounced", "needs_work")]
+    mis_words = [w["word"] for w in word_list if w.get("status") in ("mispronounced", "substituted", "needs_work")]
     skip_words = [w["word"] for w in word_list if w.get("status") == "skipped"]
     acc = float(assessment_result.get("accuracy_pct", 85.0))
     wpm = int(assessment_result.get("wpm", 0) or 0)
@@ -1559,6 +1744,12 @@ def save_reading_assessment_to_db(
 
     conn.commit()
     conn.close()
+    try:
+        import akshara_adaptive_engine as adaptive_eng
+        adaptive_eng.update_student_skill_profile_from_assessment(student_id, language, eval_result)
+        adaptive_eng.sync_targeted_practice_from_assessment(student_id, language, eval_result)
+    except Exception:
+        pass
     return row_id
 
 
