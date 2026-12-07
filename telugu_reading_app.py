@@ -3072,7 +3072,28 @@ def render_main_app():
     inject_custom_styles()
     init_session_state()
     render_header()
-    render_sidebar()
+    active_role_now = st.session_state.get("active_user_role", "Student")
+    curr_scr_now = st.session_state.get("active_screen", "student_dashboard")
+    if active_role_now == "Student" and curr_scr_now not in ("teacher_dashboard", "parent_dashboard"):
+        # Real kids-app UX: hide corporate left sidebar in Student Mode; navigation uses the Top Pill Bar & 3D World Cards
+        st.markdown(
+            """
+            <style>
+            section[data-testid="stSidebar"],
+            div[data-testid="stSidebarCollapsedControl"],
+            button[data-testid="stExpandSidebarButton"] {
+                display: none !important;
+            }
+            .block-container {
+                max-width: 1240px !important;
+                padding-top: 1.1rem !important;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        render_sidebar()
 
     current_screen = st.session_state["active_screen"]
 
