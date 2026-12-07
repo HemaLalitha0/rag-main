@@ -1,0 +1,1101 @@
+"""
+AksharaMitra (అక్షరమిత్ర) – Child-Friendly Interactive UI Components
+An Education Technology Innovation by SHR Trinity
+
+Implements UI screens & interactive HTML5/Web Speech/Web Audio widgets for:
+- Module 2: Interactive Aksharamala & English A-Z Letter Cards + Tracing Pad
+- Module 3: Interactive Phonics Soundboard, Blending & Listening Lab
+- Module 4: Music, Rhymes & Audio Learning Studio
+- Module 5: Interactive Learning Games Arcade
+- Module 6 & 7: Daily Learning Challenges, Weekly Goals & Gamification Showcase
+"""
+
+import html as _html
+import json
+from typing import Any, Dict, List
+
+import streamlit as st
+import streamlit.components.v1 as components
+
+import akshara_curriculum_data as curr_data
+import akshara_learning_engine as learn_engine
+import akshara_voice_config as voice_cfg
+
+
+def render_voice_badge(section_key: str) -> None:
+    """Display the exact preserved Voicebox voice assigned to this section."""
+    cfg = voice_cfg.get_section_voice_config(section_key)
+    st.caption(f"🎙️ **Narrator Voice:** {cfg['voice_name']} (`{cfg['voice_id']}`)")
+
+
+def render_flashcard_carousel(cards: List[Dict[str, str]], tts_lang: str = "te-IN", key_prefix: str = "fc") -> None:
+    """Telugu4Toddlers-inspired illustrated single-letter flashcard carousel with audio."""
+    if not cards:
+        return
+    idx_key = f"{key_prefix}_idx"
+    if idx_key not in st.session_state:
+        st.session_state[idx_key] = 0
+    curr_idx = st.session_state[idx_key] % len(cards)
+    card = cards[curr_idx]
+
+    c_prev, c_mid, c_next = st.columns([0.8, 3.4, 0.8])
+    with c_prev:
+        st.markdown("<br><br><br>", unsafe_allow_html=True)
+        if st.button("◀ Prev", key=f"{key_prefix}_prev", use_container_width=True):
+            st.session_state[idx_key] = (curr_idx - 1) % len(cards)
+            st.rerun()
+    with c_next:
+        st.markdown("<br><br><br>", unsafe_allow_html=True)
+        if st.button("Next ▶", key=f"{key_prefix}_next", use_container_width=True):
+            st.session_state[idx_key] = (curr_idx + 1) % len(cards)
+            st.rerun()
+    with c_mid:
+        speak_js = json.dumps(card.get("speak", card["letter"]), ensure_ascii=False)
+        html_fc = f"""
+        <div style="font-family:'Fredoka','Nunito','Noto Sans Telugu',sans-serif; background:linear-gradient(135deg,#ff6b6b 0%,#f97316 100%); color:white; border-radius:22px; padding:20px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 8px 0 #c2410c;">
+          <div style="text-align:center; min-width:110px;">
+            <div style="font-size:4.2rem; font-weight:800; line-height:1.1;">{_html.escape(card['letter'])}</div>
+            <div style="font-size:1rem; background:rgba(255,255,255,0.22); border-radius:999px; padding:3px 12px; display:inline-block; margin-top:6px;">{_html.escape(card.get('sub', ''))}</div>
+          </div>
+          <div style="flex:1; min-width:170px; background:white; color:#1e293b; border-radius:16px; padding:14px; text-align:center;">
+            <div style="font-size:1.35rem; font-weight:800; color:#1e3a8a;">{_html.escape(card.get('example', ''))}</div>
+            <button onclick="playCardAudio()" style="margin-top:10px; background:#0ea5e9; color:white; border:none; border-radius:999px; padding:8px 18px; font-weight:800; cursor:pointer; font-size:0.9rem;">
+              🔊 Listen Pronunciation
+            </button>
+          </div>
+        </div>
+        <script>
+          function playCardAudio() {{
+            if (!window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance({speak_js});
+            u.lang = "{tts_lang}";
+            u.rate = 0.8;
+            window.speechSynthesis.speak(u);
+          }}
+        </script>
+        """
+        components.html(html_fc, height=190)
+        st.caption(f"Flashcard {curr_idx + 1} of {len(cards)}")
+
+
+def _celebrate_reward(res: Dict[str, Any], label: str) -> None:
+    """Show encouraging educational feedback and badge celebration when earned."""
+    pts = res.get("points_earned", 0)
+    stars = res.get("stars_earned", 0)
+    unlocked = res.get("unlocked_now", [])
+    star_str = "⭐" * max(1, stars)
+    st.success(f"{star_str} **{label} Completed!** +{pts} XP & +{stars} Stars earned!")
+    if unlocked:
+        st.balloons()
+        st.info(f"🏅 **New Achievement Unlocked:** {', '.join(unlocked)}")
+
+
+# ============================================================================
+# MODULE 2: INTERACTIVE LETTER CARDS & HTML5 TRACING PAD
+# ============================================================================
+
+def render_interactive_letter_cards(
+    cards: List[Dict[str, str]],
+    tts_lang: str = "te-IN",
+    height: int = 340,
+) -> None:
+    """Render colorful tap-to-hear letter cards using browser Web Speech API."""
+    cards_json = json.dumps(cards, ensure_ascii=False)
+    html_code = f"""
+    <div id="card-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(115px, 1fr)); gap:10px; font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif; padding:4px;"></div>
+    <script>
+      const CARDS = {cards_json};
+      const LANG = "{tts_lang}";
+      const grid = document.getElementById("card-grid");
+
+      function speakCard(text, el) {{
+        document.querySelectorAll(".ak-card").forEach(c => {{
+          c.style.transform = "scale(1)";
+          c.style.boxShadow = "0 2px 6px rgba(15,23,42,0.08)";
+          c.style.borderColor = "#cbd5e1";
+        }});
+        el.style.transform = "scale(1.05)";
+        el.style.boxShadow = "0 6px 16px rgba(30,64,175,0.22)";
+        el.style.borderColor = "#2563eb";
+        if (window.speechSynthesis) {{
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = LANG;
+          u.rate = 0.82;
+          window.speechSynthesis.speak(u);
+        }}
+      }}
+
+      CARDS.forEach((item) => {{
+        const div = document.createElement("div");
+        div.className = "ak-card";
+        div.style.cssText = "background:linear-gradient(145deg,#ffffff,#f0f9ff); border:2px solid #cbd5e1; border-radius:14px; padding:10px 8px; text-align:center; cursor:pointer; transition:all 0.18s ease; user-select:none;";
+        div.innerHTML = `
+          <div style="font-size:2rem; font-weight:800; color:#1e3a8a; line-height:1.2;">${{item.letter}}</div>
+          <div style="font-size:0.82rem; font-weight:700; color:#0d9488; margin-top:4px;">${{item.sub || ""}}</div>
+          <div style="font-size:0.74rem; color:#475569; margin-top:2px;">${{item.example || ""}}</div>
+          <div style="font-size:0.7rem; color:#2563eb; margin-top:4px;">🔊 Tap to Hear</div>
+        `;
+        div.onclick = () => speakCard(item.speak || item.letter, div);
+        grid.appendChild(div);
+      }});
+    </script>
+    """
+    components.html(html_code, height=height, scrolling=True)
+
+
+def render_writing_pad(letter: str, stroke_hint: str, pad_id: str = "pad1") -> None:
+    """Render an interactive HTML5 Canvas letter-tracing pad with ghost guide."""
+    safe_letter = _html.escape(letter)
+    safe_hint = _html.escape(stroke_hint)
+    html_code = f"""
+    <div style="font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif; background:#f8fafc; border:2px solid #bfdbfe; border-radius:14px; padding:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <span style="font-weight:700; color:#1e3a8a; font-size:0.95rem;">✍️ Trace Letter: <b style="font-size:1.2rem;">{safe_letter}</b></span>
+        <div style="display:flex; gap:6px;">
+          <button onclick="setColor('#1e40af')" style="background:#1e40af;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:0.8rem;">Blue</button>
+          <button onclick="setColor('#0d9488')" style="background:#0d9488;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:0.8rem;">Teal</button>
+          <button onclick="setColor('#ea580c')" style="background:#ea580c;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:0.8rem;">Orange</button>
+          <button onclick="clearPad()" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:0.8rem;">🗑️ Clear</button>
+        </div>
+      </div>
+      <div style="position:relative; width:100%; height:190px; background:#ffffff; border:2px dashed #93c5fd; border-radius:12px; overflow:hidden;">
+        <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:8.5rem; font-weight:800; color:rgba(148,163,184,0.28); pointer-events:none; user-select:none;">{safe_letter}</div>
+        <canvas id="canvas_{pad_id}" width="520" height="190" style="width:100%; height:100%; cursor:crosshair; touch-action:none;"></canvas>
+      </div>
+      <div style="font-size:0.82rem; color:#475569; margin-top:6px;">💡 <b>Stroke Guide:</b> {safe_hint}</div>
+    </div>
+    <script>
+      const canvas = document.getElementById("canvas_{pad_id}");
+      const ctx = canvas.getContext("2d");
+      let drawing = false;
+      let strokeColor = "#1e40af";
+      function setColor(c) {{ strokeColor = c; }}
+      function clearPad() {{ ctx.clearRect(0, 0, canvas.width, canvas.height); }}
+      function getPos(e) {{
+        const r = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {{
+          x: (clientX - r.left) * (canvas.width / r.width),
+          y: (clientY - r.top) * (canvas.height / r.height)
+        }};
+      }}
+      function start(e) {{ drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }}
+      function move(e) {{
+        if (!drawing) return;
+        e.preventDefault();
+        const p = getPos(e);
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = strokeColor;
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }}
+      function stop() {{ drawing = false; }}
+      canvas.addEventListener("mousedown", start);
+      canvas.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", stop);
+      canvas.addEventListener("touchstart", start, {{passive:false}});
+      canvas.addEventListener("touchmove", move, {{passive:false}});
+      canvas.addEventListener("touchend", stop);
+    </script>
+    """
+    components.html(html_code, height=275)
+
+
+def render_english_alphabet_module(student: Dict[str, Any]) -> None:
+    """Render complete English A-Z uppercase/lowercase, vowels/consonants, audio & recognition quiz."""
+    st.markdown("#### 🔤 English A–Z Alphabet Explorer (Vowels, Consonants & Beginning Sounds)")
+    filt = st.radio(
+        "Filter Letters:",
+        ["All (A–Z)", "Vowels Only (A, E, I, O, U)", "Consonants Only"],
+        horizontal=True,
+        key="en_alpha_filter",
+    )
+    alpha_list = curr_data.ENGLISH_ALPHABET
+    if "Vowels" in filt:
+        alpha_list = [a for a in alpha_list if a["is_vowel"]]
+    elif "Consonants" in filt:
+        alpha_list = [a for a in alpha_list if not a["is_vowel"]]
+
+    cards = [
+        {
+            "letter": f"{a['upper']} {a['lower']}",
+            "sub": "Vowel" if a["is_vowel"] else "Consonant",
+            "example": f"{a['emoji']} {a['word']}",
+            "speak": f"{a['upper']}. {a['upper']} is for {a['word']}",
+        }
+        for a in alpha_list
+    ]
+    render_interactive_letter_cards(cards, tts_lang="en-IN", height=320)
+
+    c_pad, c_quiz = st.columns([1.1, 1], gap="large")
+    with c_pad:
+        st.markdown("##### ✍️ English Letter Writing Practice")
+        chosen_l = st.selectbox(
+            "Choose a letter to trace:",
+            [f"{a['upper']} ({a['lower']}) — {a['word']}" for a in curr_data.ENGLISH_ALPHABET],
+            key="en_trace_sel",
+        )
+        idx = [f"{a['upper']} ({a['lower']}) — {a['word']}" for a in curr_data.ENGLISH_ALPHABET].index(chosen_l)
+        item = curr_data.ENGLISH_ALPHABET[idx]
+        render_writing_pad(f"{item['upper']} {item['lower']}", item["stroke_hint"], pad_id="en_pad")
+
+    with c_quiz:
+        st.markdown("##### 🎯 Quick Letter & Sound Check")
+        q_item = curr_data.ENGLISH_ALPHABET[idx]
+        opts = [q_item["word"]] + [
+            a["word"] for a in curr_data.ENGLISH_ALPHABET if a["upper"] != q_item["upper"]
+        ][:3]
+        ans = st.radio(
+            f"Which word starts with the letter **{q_item['upper']}** ({q_item['sound']})?",
+            opts,
+            key="en_alpha_quiz_ans",
+        )
+        if st.button("✅ Check Letter Answer", key="btn_en_alpha_check", type="primary", use_container_width=True):
+            is_ok = ans == q_item["word"]
+            score = 100.0 if is_ok else 40.0
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Aksharamala",
+                activity_type="English Alphabet Practice",
+                language="English",
+                difficulty="Beginner",
+                score_pct=score,
+                weak_items=[] if is_ok else [q_item["upper"]],
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            if is_ok:
+                _celebrate_reward(res, f"Letter {q_item['upper']} Practice")
+            else:
+                st.warning(f"Almost! **{q_item['upper']}** is for **{q_item['word']}** ({q_item['emoji']}).")
+
+
+# ============================================================================
+# MODULE 3: INTERACTIVE PHONICS BLENDING & LISTENING LAB
+# ============================================================================
+
+def render_phonics_blending_and_quiz(student: Dict[str, Any]) -> None:
+    """Render interactive Phonics Sound Blending, Segmentation & Listening Quiz."""
+    st.markdown("#### 🔊 Interactive Sound Blending & Phoneme Lab")
+    p_lang = st.radio("Select Language for Blending:", ["English", "Telugu"], horizontal=True, key="phon_blend_lang")
+    exercises = curr_data.PHONICS_BLENDING_EXERCISES[p_lang]
+    tts_code = "te-IN" if p_lang == "Telugu" else "en-IN"
+
+    ex_labels = [f"{ex['emoji']} {ex['word']} ({ex['level']})" for ex in exercises]
+    sel_ex = st.selectbox("Choose a word to blend sounds:", ex_labels, key="phon_blend_sel")
+    ex = exercises[ex_labels.index(sel_ex)]
+
+    parts_json = json.dumps(ex["parts"], ensure_ascii=False)
+    word_json = json.dumps(ex["word"], ensure_ascii=False)
+    blend_html = f"""
+    <div style="font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif; background:#f0fdf4; border:2px solid #86efac; border-radius:14px; padding:16px;">
+      <div style="font-size:0.9rem; color:#166534; font-weight:700; margin-bottom:10px;">
+        Step 1: Tap each sound tile &nbsp;➔&nbsp; Step 2: Tap "Blend Full Word!"
+      </div>
+      <div id="tiles" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"></div>
+      <button onclick="speakWord()" style="background:#0d9488; color:white; border:none; border-radius:10px; padding:10px 18px; font-weight:800; font-size:1rem; cursor:pointer;">
+        🔊 Blend Full Word: {ex['emoji']} {_html.escape(ex['word'])}
+      </button>
+      <div style="font-size:0.84rem; color:#334155; margin-top:8px;">💡 {_html.escape(ex['tip'])}</div>
+    </div>
+    <script>
+      const PARTS = {parts_json};
+      const WORD = {word_json};
+      const LANG = "{tts_code}";
+      const container = document.getElementById("tiles");
+      function speak(txt) {{
+        if (!window.speechSynthesis) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(txt);
+        u.lang = LANG;
+        u.rate = 0.78;
+        window.speechSynthesis.speak(u);
+      }}
+      function speakWord() {{ speak(WORD); }}
+      PARTS.forEach((p, idx) => {{
+        const btn = document.createElement("button");
+        btn.innerText = p;
+        btn.style.cssText = "background:#ffffff; border:2px solid #10b981; border-radius:12px; padding:10px 18px; font-size:1.35rem; font-weight:800; color:#065f46; cursor:pointer;";
+        btn.onclick = () => speak(p);
+        container.appendChild(btn);
+        if (idx < PARTS.length - 1) {{
+          const plus = document.createElement("span");
+          plus.innerText = "+";
+          plus.style.cssText = "font-size:1.3rem; font-weight:800; color:#0d9488;";
+          container.appendChild(plus);
+        }}
+      }});
+    </script>
+    """
+    components.html(blend_html, height=195)
+
+    st.markdown("##### 🎧 Phoneme Listening & Recognition Challenge")
+    q_pool = [q for q in curr_data.PHONEME_LISTENING_QUIZ if q["language"] == p_lang]
+    user_q_ans = {}
+    for qi, qobj in enumerate(q_pool):
+        st.markdown(f"**Q{qi + 1}:** {qobj['question']}")
+        user_q_ans[qi] = st.radio(
+            f"phon_q_{qi}",
+            qobj["options"],
+            key=f"phon_quiz_{p_lang}_{qi}",
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+    if st.button("🎯 Submit Phonics Practice", key="btn_submit_phonics_quiz", type="primary"):
+        correct = sum(1 for qi, qobj in enumerate(q_pool) if user_q_ans.get(qi) == qobj["answer"])
+        weak = [qobj["prompt_audio"] for qi, qobj in enumerate(q_pool) if user_q_ans.get(qi) != qobj["answer"]]
+        pct = round((correct / max(1, len(q_pool))) * 100.0, 1)
+        res = learn_engine.record_learning_activity(
+            student_id=student["student_id"],
+            module_name="Phonics",
+            activity_type=f"{p_lang} Phoneme Quiz",
+            language=p_lang,
+            difficulty="Beginner",
+            score_pct=pct,
+            weak_items=weak,
+            student_name=student["name"],
+            grade=student["grade"],
+            user_email=student["email"],
+        )
+        st.metric("Phonics Score", f"{pct}%", f"{correct}/{len(q_pool)} Correct")
+        _celebrate_reward(res, f"{p_lang} Phonics Practice")
+
+
+# ============================================================================
+# MODULE 4: MUSIC, RHYMES & AUDIO LEARNING STUDIO
+# ============================================================================
+
+def render_music_rhymes_studio(student: Dict[str, Any]) -> None:
+    """Render Module 4: Music, Rhymes & Audio Learning with Web Audio melody & karaoke lyrics."""
+    st.markdown(
+        """
+        <div style="background: linear-gradient(90deg, #7c3aed 0%, #db2777 55%, #f59e0b 100%); color: white; border-radius: 22px; padding: 18px 24px; margin-bottom: 16px;">
+            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🎵 Music, Rhymes & Audio Learning Studio (పాటలు & పద్యాలు)</h2>
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
+                Sing along with Telugu & English Alphabet Songs, Phonics Chants, Educational Rhymes, and Vocabulary Melodies!
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    render_voice_badge("music_rhymes")
+
+    f1, f2 = st.columns(2)
+    with f1:
+        m_lang = st.selectbox("Filter Language:", ["All", "Telugu", "English"], key="music_lang_f")
+    with f2:
+        m_cat = st.selectbox("Filter Category:", ["All", "Alphabet Song", "Phonics Song", "Educational Rhyme", "Vocabulary Song"], key="music_cat_f")
+
+    songs = curr_data.MUSIC_RHYMES_CATALOG
+    if m_lang != "All":
+        songs = [s for s in songs if s["language"] == m_lang]
+    if m_cat != "All":
+        songs = [s for s in songs if s["category"] == m_cat]
+
+    if not songs:
+        st.info("No songs match the selected filter.")
+        return
+
+    song_titles = {s["id"]: f"🎶 {s['title']} ({s['age_band']})" for s in songs}
+    sel_sid = st.selectbox("Select a Song or Rhyme:", list(song_titles.keys()), format_func=lambda x: song_titles[x], key="music_song_sel")
+    song = next(s for s in songs if s["id"] == sel_sid)
+
+    tts_lang = "te-IN" if song["language"] == "Telugu" else "en-IN"
+    lyrics_json = json.dumps(song["lyrics"], ensure_ascii=False)
+    melody_json = json.dumps(song["melody_hz"])
+
+    player_html = f"""
+    <div style="font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif; background:linear-gradient(135deg,#fffbeb,#fdf2f8); border:2px solid #f472b6; border-radius:16px; padding:18px 22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+          <span style="background:#fce7f3; color:#be185d; padding:4px 10px; border-radius:999px; font-size:0.78rem; font-weight:700;">{song['category']} • {song['age_band']}</span>
+          <h3 style="margin:6px 0 0 0; color:#831843;">{_html.escape(song['title'])}</h3>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button onclick="playSong(0.95)" style="background:#db2777; color:white; border:none; border-radius:10px; padding:9px 16px; font-weight:700; cursor:pointer;">▶️ Sing & Play Melody</button>
+          <button onclick="playSong(0.7)" style="background:#7c3aed; color:white; border:none; border-radius:10px; padding:9px 16px; font-weight:700; cursor:pointer;">🐢 Slow Repeat Mode</button>
+          <button onclick="stopSong()" style="background:#475569; color:white; border:none; border-radius:10px; padding:9px 16px; font-weight:700; cursor:pointer;">⏹ Stop</button>
+        </div>
+      </div>
+      <div id="lyrics-box"></div>
+    </div>
+    <script>
+      const LYRICS = {lyrics_json};
+      const MELODY = {melody_json};
+      const LANG = "{tts_lang}";
+      const box = document.getElementById("lyrics-box");
+      let audioCtx = null;
+      let melodyTimer = null;
+      let playing = false;
+
+      function renderLyrics(activeIdx) {{
+        box.innerHTML = "";
+        LYRICS.forEach((item, idx) => {{
+          const isAct = idx === activeIdx;
+          const div = document.createElement("div");
+          div.style.cssText = isAct
+            ? "background:#fef08a; border-left:5px solid #db2777; padding:10px 14px; border-radius:10px; margin-bottom:8px; cursor:pointer; transform:scale(1.01); transition:all 0.2s;"
+            : "background:#ffffff; border-left:4px solid #e2e8f0; padding:10px 14px; border-radius:10px; margin-bottom:8px; cursor:pointer; transition:all 0.2s;";
+          div.innerHTML = `
+            <div style="font-size:1.15rem; font-weight:700; color:#1e293b;">${{item.line}}</div>
+            <div style="font-size:0.84rem; color:#64748b; margin-top:2px;">${{item.sub}}</div>
+          `;
+          div.onclick = () => speakLine(idx, 0.85);
+          box.appendChild(div);
+        }});
+      }}
+      renderLyrics(-1);
+
+      function playNote(freq) {{
+        try {{
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.36);
+        }} catch(e) {{}}
+      }}
+
+      function stopSong() {{
+        playing = false;
+        if (melodyTimer) clearInterval(melodyTimer);
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        renderLyrics(-1);
+      }}
+
+      function speakLine(idx, rate) {{
+        stopSong();
+        renderLyrics(idx);
+        playNote(MELODY[idx % MELODY.length]);
+        if (window.speechSynthesis) {{
+          const u = new SpeechSynthesisUtterance(LYRICS[idx].line);
+          u.lang = LANG;
+          u.rate = rate;
+          u.onend = () => renderLyrics(-1);
+          window.speechSynthesis.speak(u);
+        }}
+      }}
+
+      function playSong(rate) {{
+        stopSong();
+        playing = true;
+        let noteIdx = 0;
+        melodyTimer = setInterval(() => {{
+          if (!playing) return;
+          playNote(MELODY[noteIdx % MELODY.length]);
+          noteIdx++;
+        }}, 550);
+
+        let i = 0;
+        function nextLine() {{
+          if (!playing || i >= LYRICS.length) {{
+            stopSong();
+            return;
+          }}
+          renderLyrics(i);
+          if (window.speechSynthesis) {{
+            const u = new SpeechSynthesisUtterance(LYRICS[i].line);
+            u.lang = LANG;
+            u.rate = rate;
+            u.onend = () => {{ i++; setTimeout(nextLine, 300); }};
+            window.speechSynthesis.speak(u);
+          }} else {{
+            i++;
+            setTimeout(nextLine, 2600);
+          }}
+        }}
+        nextLine();
+      }}
+    </script>
+    """
+    components.html(player_html, height=400, scrolling=True)
+
+    if st.button("🌟 I Sang Along! Complete Audio Practice", key="btn_complete_music", type="primary"):
+        res = learn_engine.record_learning_activity(
+            student_id=student["student_id"],
+            module_name="Music",
+            activity_type=song["title"],
+            language=song["language"],
+            difficulty="Beginner",
+            score_pct=100.0,
+            student_name=student["name"],
+            grade=student["grade"],
+            user_email=student["email"],
+        )
+        _celebrate_reward(res, "Music & Rhyme Practice")
+
+
+# ============================================================================
+# MODULE 5: INTERACTIVE LEARNING GAMES ARCADE
+# ============================================================================
+
+def render_learning_games_arcade(student: Dict[str, Any]) -> None:
+    """Render Module 5: Interactive Educational Games with Difficulty & Grade Progression."""
+    st.markdown(
+        """
+        <div style="background: linear-gradient(90deg, #059669 0%, #0d9488 55%, #2563eb 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
+            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">🎮 Interactive Learning Games Arcade (ఆటలతో అభ్యాసం)</h2>
+            <p style="margin: 4px 0 0 0; color: #d1fae5; font-size: 0.9rem;">
+                Play Picture-to-Word, Missing Letter, Word Building, Vocabulary Puzzles & Reading Comprehension Games!
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    g_col1, g_col2 = st.columns(2)
+    with g_col1:
+        g_lang = st.radio("Game Language:", ["Telugu", "English"], horizontal=True, key="game_lang_sel")
+    with g_col2:
+        g_diff = st.radio("Difficulty Level:", ["Beginner", "Intermediate", "Advanced"], horizontal=True, key="game_diff_sel")
+
+    t_pic, t_miss, t_build, t_mem, t_sent, t_vocab, t_comp = st.tabs([
+        "🖼️ Picture-to-Word",
+        "❓ Missing Letter",
+        "🧱 Word Builder",
+        "🧠 Memory Match",
+        "📝 Sentence Order",
+        "🧩 Vocabulary Puzzle",
+        "📖 Story Comprehension",
+    ])
+
+    with t_pic:
+        pool = [g for g in curr_data.PICTURE_WORD_GAMES if g["language"] == g_lang and g["difficulty"] == g_diff]
+        if not pool:
+            pool = [g for g in curr_data.PICTURE_WORD_GAMES if g["language"] == g_lang]
+        answers = {}
+        for idx, item in enumerate(pool):
+            st.markdown(f"### {item['emoji']} What is this?")
+            answers[idx] = st.radio(f"pic_{idx}", item["options"], horizontal=True, key=f"g_pic_{g_lang}_{g_diff}_{idx}", label_visibility="collapsed")
+        if st.button("✅ Check Picture Match", key="btn_g_pic", type="primary"):
+            ok = sum(1 for i, it in enumerate(pool) if answers.get(i) == it["word"])
+            pct = round((ok / max(1, len(pool))) * 100.0, 1)
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Picture-to-Word Match",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=pct,
+                weak_items=[it["word"] for i, it in enumerate(pool) if answers.get(i) != it["word"]],
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            _celebrate_reward(res, f"Picture Match ({ok}/{len(pool)})")
+
+    with t_miss:
+        pool = [g for g in curr_data.MISSING_LETTER_GAMES if g["language"] == g_lang and g["difficulty"] == g_diff]
+        if not pool:
+            pool = [g for g in curr_data.MISSING_LETTER_GAMES if g["language"] == g_lang]
+        m_ans = {}
+        for idx, item in enumerate(pool):
+            st.markdown(f"**{item['hint']}** &nbsp;➔&nbsp; `{item['masked']}`")
+            m_ans[idx] = st.radio(f"miss_{idx}", item["options"], horizontal=True, key=f"g_miss_{g_lang}_{g_diff}_{idx}", label_visibility="collapsed")
+        if st.button("✅ Check Missing Letters", key="btn_g_miss", type="primary"):
+            ok = sum(1 for i, it in enumerate(pool) if m_ans.get(i) == it["answer"])
+            pct = round((ok / max(1, len(pool))) * 100.0, 1)
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Find Missing Letter",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=pct,
+                weak_items=[it["masked"] for i, it in enumerate(pool) if m_ans.get(i) != it["answer"]],
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            _celebrate_reward(res, f"Missing Letter ({ok}/{len(pool)})")
+
+    with t_build:
+        pool = [g for g in curr_data.WORD_BUILDING_GAMES if g["language"] == g_lang and g["difficulty"] == g_diff]
+        if not pool:
+            pool = [g for g in curr_data.WORD_BUILDING_GAMES if g["language"] == g_lang]
+        item = pool[0]
+        st.markdown(f"#### Clue: {item['clue']}")
+        st.caption(f"Available Tiles: `{' | '.join(item['tiles'])}`")
+        if "wb_built" not in st.session_state:
+            st.session_state["wb_built"] = ""
+        t_cols = st.columns(len(item["tiles"]) + 1)
+        for ti, tile in enumerate(item["tiles"]):
+            with t_cols[ti]:
+                if st.button(tile, key=f"wb_tile_{g_lang}_{g_diff}_{ti}", use_container_width=True):
+                    st.session_state["wb_built"] += tile
+                    st.rerun()
+        with t_cols[-1]:
+            if st.button("🗑️ Reset", key="wb_reset", use_container_width=True):
+                st.session_state["wb_built"] = ""
+                st.rerun()
+        st.info(f"**Your Built Word:** `{st.session_state['wb_built'] or '(tap tiles above)'}`")
+        if st.button("✅ Check Built Word", key="btn_g_build", type="primary"):
+            is_ok = st.session_state["wb_built"].strip().upper() == item["target"].upper()
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Word Builder",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=100.0 if is_ok else 40.0,
+                weak_items=[] if is_ok else [item["target"]],
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            if is_ok:
+                _celebrate_reward(res, f"Word Builder: {item['target']}")
+                st.session_state["wb_built"] = ""
+            else:
+                st.warning(f"Try again! Target word is **{item['target']}**.")
+
+    with t_mem:
+        st.markdown("#### 🧠 Flip & Match Letter-to-Picture Memory Game")
+        mem_pairs = curr_data.MEMORY_MATCH_SETS.get(g_lang, curr_data.MEMORY_MATCH_SETS["English"])
+        pairs_json = json.dumps(mem_pairs, ensure_ascii=False)
+        mem_html = f"""
+        <div style="font-family:'Nunito','Noto Sans Telugu',sans-serif; background:#f0f9ff; border:2px solid #7dd3fc; border-radius:16px; padding:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span id="mem-status" style="font-weight:800; color:#0369a1;">Tap two cards to find matching pairs!</span>
+            <button onclick="initMem()" style="background:#0284c7; color:white; border:none; border-radius:8px; padding:5px 12px; font-weight:700; cursor:pointer;">🔄 Restart</button>
+          </div>
+          <div id="mem-grid" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px;"></div>
+        </div>
+        <script>
+          const PAIRS = {pairs_json};
+          let cards = [], flipped = [], matched = 0;
+          function initMem() {{
+            matched = 0; flipped = [];
+            cards = [];
+            PAIRS.forEach(p => {{
+              cards.push({{id: p.id, label: p.front, done: false}});
+              cards.push({{id: p.id, label: p.match, done: false}});
+            }});
+            cards.sort(() => Math.random() - 0.5);
+            document.getElementById("mem-status").innerText = "Tap two cards to find matching pairs!";
+            renderMem();
+          }}
+          function renderMem() {{
+            const g = document.getElementById("mem-grid");
+            g.innerHTML = "";
+            cards.forEach((c, idx) => {{
+              const isOpen = c.done || flipped.includes(idx);
+              const btn = document.createElement("button");
+              btn.innerText = isOpen ? c.label : "❓";
+              btn.style.cssText = c.done
+                ? "background:#dcfce7; border:2px solid #10b981; border-radius:12px; padding:16px 6px; font-size:1.1rem; font-weight:800; color:#065f46;"
+                : (isOpen
+                  ? "background:#fef08a; border:2px solid #f59e0b; border-radius:12px; padding:16px 6px; font-size:1.1rem; font-weight:800; color:#78350f;"
+                  : "background:#ffffff; border:2px solid #93c5fd; border-radius:12px; padding:16px 6px; font-size:1.25rem; font-weight:800; color:#1d4ed8; cursor:pointer;");
+              btn.onclick = () => {{
+                if (c.done || flipped.includes(idx) || flipped.length >= 2) return;
+                flipped.push(idx);
+                renderMem();
+                if (flipped.length === 2) {{
+                  const [a, b] = flipped;
+                  if (cards[a].id === cards[b].id) {{
+                    cards[a].done = true; cards[b].done = true;
+                    matched++;
+                    flipped = [];
+                    document.getElementById("mem-status").innerText = matched === PAIRS.length ? "🎉 You matched all pairs! Click Complete below!" : `✅ Matched ${{matched}} / ${{PAIRS.length}}`;
+                    renderMem();
+                  }} else {{
+                    setTimeout(() => {{ flipped = []; renderMem(); }}, 700);
+                  }}
+                }}
+              }};
+              g.appendChild(btn);
+            }});
+          }}
+          initMem();
+        </script>
+        """
+        components.html(mem_html, height=250)
+        if st.button("🌟 Claim Memory Match Stars", key="btn_g_mem_claim", type="primary"):
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Memory Match",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=100.0,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            _celebrate_reward(res, "Memory Match Game")
+
+    with t_sent:
+        st.markdown("#### 📝 Arrange the Words to Make a Correct Sentence")
+        s_pool = [g for g in curr_data.SENTENCE_ARRANGEMENT_GAMES if g["language"] == g_lang and g["difficulty"] == g_diff]
+        if not s_pool:
+            s_pool = [g for g in curr_data.SENTENCE_ARRANGEMENT_GAMES if g["language"] == g_lang]
+        s_item = s_pool[0]
+        st.caption(f"Clue: {s_item['clue']}")
+        if "sent_built" not in st.session_state:
+            st.session_state["sent_built"] = []
+        w_cols = st.columns(len(s_item["scrambled"]) + 1)
+        for wi, w_tok in enumerate(s_item["scrambled"]):
+            with w_cols[wi]:
+                if st.button(w_tok, key=f"sent_tok_{g_lang}_{g_diff}_{wi}", use_container_width=True):
+                    st.session_state["sent_built"].append(w_tok)
+                    st.rerun()
+        with w_cols[-1]:
+            if st.button("🗑️ Reset", key="sent_reset", use_container_width=True):
+                st.session_state["sent_built"] = []
+                st.rerun()
+        st.info(f"**Your Sentence:** `{' '.join(st.session_state['sent_built']) or '(tap words above in order)'}`")
+        if st.button("✅ Check Sentence Order", key="btn_g_sent_check", type="primary"):
+            is_ok = st.session_state["sent_built"] == s_item["words"]
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Sentence Arrangement",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=100.0 if is_ok else 45.0,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            if is_ok:
+                _celebrate_reward(res, "Sentence Arrangement")
+                st.session_state["sent_built"] = []
+            else:
+                st.warning(f"Almost! Correct order: **{' '.join(s_item['words'])}**")
+
+    with t_vocab:
+        pool = [g for g in curr_data.VOCABULARY_PUZZLE_GAMES if g["language"] == g_lang and g["difficulty"] == g_diff]
+        if not pool:
+            pool = [g for g in curr_data.VOCABULARY_PUZZLE_GAMES if g["language"] == g_lang]
+        v_ans = {}
+        for idx, item in enumerate(pool):
+            st.markdown(f"**Q{idx + 1}:** {item['question']}")
+            v_ans[idx] = st.radio(f"voc_{idx}", item["options"], horizontal=True, key=f"g_voc_{g_lang}_{g_diff}_{idx}", label_visibility="collapsed")
+        if st.button("✅ Check Vocabulary Puzzle", key="btn_g_vocab", type="primary"):
+            ok = sum(1 for i, it in enumerate(pool) if v_ans.get(i) == it["answer"])
+            pct = round((ok / max(1, len(pool))) * 100.0, 1)
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Vocabulary Puzzle",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=pct,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            _celebrate_reward(res, f"Vocabulary Puzzle ({ok}/{len(pool)})")
+
+    with t_comp:
+        pool = [g for g in curr_data.COMPREHENSION_MINI_GAMES if g["language"] == g_lang and g["difficulty"] == g_diff]
+        if not pool:
+            pool = [g for g in curr_data.COMPREHENSION_MINI_GAMES if g["language"] == g_lang]
+        item = pool[0]
+        st.info(f"📖 **Mini Story:** {item['story']}")
+        ans = st.radio(item["question"], item["options"], key=f"g_comp_{g_lang}_{g_diff}")
+        if st.button("✅ Check Story Answer", key="btn_g_comp", type="primary"):
+            is_ok = ans == item["answer"]
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Games",
+                activity_type="Comprehension Mini-Game",
+                language=g_lang,
+                difficulty=g_diff,
+                score_pct=100.0 if is_ok else 35.0,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            if is_ok:
+                _celebrate_reward(res, "Story Comprehension Game")
+            else:
+                st.warning(f"Expected answer: **{item['answer']}**")
+
+
+# ============================================================================
+# MODULE 6 & 7: DAILY LEARNING CHALLENGES, WEEKLY GOALS & BADGES
+# ============================================================================
+
+def render_daily_challenges_hub(student: Dict[str, Any]) -> None:
+    """Render Module 6 & 7: Daily Learning Challenges, Weekly Goals & Badges Showcase."""
+    st.markdown(
+        """
+        <div style="background: linear-gradient(90deg, #ea580c 0%, #f59e0b 55%, #0d9488 100%); color: white; border-radius: 14px; padding: 18px 24px; margin-bottom: 20px;">
+            <h2 style="margin: 0; font-size: 1.45rem; color: #ffffff;">📅 Daily Learning Challenges & Weekly Goals (రోజువారీ అభ్యాస సవాళ్లు)</h2>
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.9rem;">
+                Complete today's fun challenges to earn Stars, XP, Streaks, and Achievement Badges!
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    c_lang = st.radio("Challenge Language:", ["Telugu", "English"], horizontal=True, key="dc_lang_sel")
+    challenges = learn_engine.get_daily_challenges_for_student(student["student_id"], language=c_lang)
+    ext = learn_engine.get_student_extended_gamification(student["student_id"])
+    goal = ext["weekly_goal"]
+
+    # Weekly Goal Bar
+    g1, g2 = st.columns([2.2, 1])
+    with g1:
+        pct_goal = min(1.0, goal["current"] / max(1, goal["target"]))
+        st.markdown(f"#### 🎯 Weekly Learning Goal: **{goal['current']} / {goal['target']} Activities**")
+        st.progress(pct_goal)
+    with g2:
+        new_target = st.number_input("Set Weekly Target:", min_value=3, max_value=30, value=int(goal["target"]), step=1, key="dc_goal_target")
+        if st.button("💾 Save Goal", key="btn_save_weekly_goal", use_container_width=True):
+            learn_engine.set_weekly_goal(student["student_id"], int(new_target))
+            st.success("Weekly goal updated!")
+            st.rerun()
+
+    st.markdown("---")
+    st.markdown("#### 🌟 Today's Challenges")
+
+    for idx, ch in enumerate(challenges):
+        status_badge = "✅ Completed" if ch["completed"] else "⏳ Ready"
+        border_col = "#10b981" if ch["completed"] else "#f59e0b"
+        with st.container():
+            st.markdown(
+                f"""
+                <div class="ecr-card" style="border-left: 5px solid {border_col}; margin-bottom: 10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <h4 style="margin:0; color:#1e3a8a;">{ch['icon']} {ch['type']}</h4>
+                            <p style="margin:3px 0 0 0; font-size:0.88rem; color:#475569;">{ch['desc']}</p>
+                        </div>
+                        <span class="status-pill {'status-proficient' if ch['completed'] else 'status-developing'}">{status_badge}</span>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if not ch["completed"]:
+                pdata = ch.get("prompt_data")
+                if pdata:
+                    q_text = pdata.get("question") or f"Fill the missing letter: `{pdata.get('masked', '')}` ({pdata.get('hint', '')})"
+                    ans = st.radio(q_text, pdata["options"], horizontal=True, key=f"dc_q_{c_lang}_{idx}")
+                    expected = pdata["answer"]
+                    if st.button(f"🚀 Submit {ch['type']}", key=f"dc_sub_{idx}", type="primary"):
+                        is_ok = ans == expected
+                        res = learn_engine.complete_daily_challenge(
+                            student_id=student["student_id"],
+                            challenge_type=ch["type"],
+                            language=c_lang,
+                            score_pct=100.0 if is_ok else 50.0,
+                            student_name=student["name"],
+                            grade=student["grade"],
+                            user_email=student["email"],
+                        )
+                        _celebrate_reward(res, ch["type"])
+                        st.rerun()
+                else:
+                    if st.button(f"➜ Go to {ch['type']}", key=f"dc_go_{idx}"):
+                        st.session_state["active_screen"] = ch["target_screen"]
+                        st.rerun()
+
+    st.markdown("---")
+    st.markdown("#### 🏅 Achievement Badges & Milestones")
+    earned_set = set(student["summary"].get("badges", []))
+    b_cols = st.columns(4)
+    for bi, b in enumerate(learn_engine.BADGE_CATALOG):
+        is_owned = b["id"] in earned_set
+        with b_cols[bi % 4]:
+            bg = "#f0fdf4" if is_owned else "#f8fafc"
+            bd = "#10b981" if is_owned else "#e2e8f0"
+            op = "1.0" if is_owned else "0.55"
+            st.markdown(
+                f"""
+                <div style="background:{bg}; border:1.5px solid {bd}; border-radius:12px; padding:10px; text-align:center; margin-bottom:10px; opacity:{op};">
+                    <div style="font-size:1.7rem;">{b['icon']}</div>
+                    <div style="font-weight:700; font-size:0.84rem; color:#1e3a8a;">{b['id']}</div>
+                    <div style="font-size:0.72rem; color:#475569; margin-top:2px;">{b['desc']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+
+# ============================================================================
+# MODULE B: ILLUSTRATED TELUGU & ENGLISH STORIES WORLD
+# ============================================================================
+
+def render_stories_world(student: Dict[str, Any]) -> None:
+    """Render Illustrated Telugu & English Stories with Voicebox/Karaoke Narration, Vocabulary & Quiz."""
+    st.markdown(
+        """
+        <div style="background: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #8b5cf6 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 8px 20px rgba(236,72,153,0.22);">
+            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">📚 Illustrated Stories World (కథల ప్రపంచం)</h2>
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.94rem;">
+                Read &amp; Listen to Moral Stories, Panchatantra Tales, Folk Stories, and Bedtime Books with Word Highlighting!
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    render_voice_badge("stories")
+
+    f1, f2 = st.columns(2)
+    with f1:
+        s_lang = st.radio("Story Language:", ["All", "Telugu", "English"], horizontal=True, key="stories_lang_f")
+    with f2:
+        s_cat = st.selectbox(
+            "Story Category:",
+            ["All", "Moral Stories", "Panchatantra", "Folk Tales", "Bedtime Stories"],
+            key="stories_cat_f",
+        )
+
+    stories = curr_data.ILLUSTRATED_STORIES_CATALOG
+    if s_lang != "All":
+        stories = [s for s in stories if s["language"] == s_lang]
+    if s_cat != "All":
+        stories = [s for s in stories if s["category"] == s_cat]
+
+    if not stories:
+        st.info("No stories match this filter. Try selecting 'All'.")
+        return
+
+    # Story Cards Grid
+    cols = st.columns(min(3, len(stories)))
+    if "active_story_id" not in st.session_state:
+        st.session_state["active_story_id"] = stories[0]["id"]
+
+    for idx, st_item in enumerate(stories):
+        with cols[idx % len(cols)]:
+            st.markdown(
+                f"""
+                <div style="background:{st_item['bg']}; border:2px solid {st_item['border']}; border-radius:20px; padding:16px; text-align:center; margin-bottom:8px;">
+                    <div style="font-size:2.5rem;">{st_item['emojis']}</div>
+                    <div style="font-weight:800; color:#1e3a8a; font-size:1rem; margin-top:6px;">{_html.escape(st_item['title'])}</div>
+                    <div style="font-size:0.78rem; color:#475569; margin-top:2px;">{st_item['language']} • {st_item['category']} • {st_item['grade_band']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("📖 Read Story", key=f"open_story_{st_item['id']}", use_container_width=True):
+                st.session_state["active_story_id"] = st_item["id"]
+                st.rerun()
+
+    # Active Story Reader
+    active_story = next(
+        (s for s in stories if s["id"] == st.session_state.get("active_story_id")),
+        stories[0],
+    )
+    st.markdown("---")
+    st.markdown(f"### {active_story['emojis']} {_html.escape(active_story['title'])}")
+
+    # Optional Voicebox Hema narration if cached/available (preserves exact Voicebox ID)
+    vb_wav = voice_cfg.try_synthesize_section_voicebox_wav("stories", active_story["story_text"][:220])
+    if vb_wav:
+        st.audio(vb_wav, format="audio/wav")
+
+    # Word-highlighting Read-Along Karaoke Reader
+    tts_lang = "te-IN" if active_story["language"] == "Telugu" else "en-IN"
+    words = active_story["story_text"].split()
+    words_spans = " ".join(
+        f'<span id="st-w-{i}" onclick="speakStoryWord(this.innerText)" style="padding:2px 5px; border-radius:6px; cursor:pointer; transition:all 0.15s;">{_html.escape(w)}</span>'
+        for i, w in enumerate(words)
+    )
+    words_json = json.dumps(words, ensure_ascii=False)
+    reader_html = f"""
+    <div style="font-family:'Nunito','Noto Sans Telugu',sans-serif; background:#fffbeb; border:2px solid #fbbf24; border-radius:20px; padding:18px 22px;">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+        <button onclick="startStoryRead(0.95)" style="background:#2563eb; color:white; border:none; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer;">▶️ Read Along</button>
+        <button onclick="startStoryRead(0.68)" style="background:#0d9488; color:white; border:none; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer;">🐢 Slow Narration</button>
+        <button onclick="stopStoryRead()" style="background:#dc2626; color:white; border:none; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer;">⏹ Stop</button>
+      </div>
+      <div style="font-size:1.28rem; line-height:2.2; color:#1e293b; font-weight:600;">{words_spans}</div>
+    </div>
+    <script>
+      const SWORDS = {words_json};
+      const SLANG = "{tts_lang}";
+      let stTimer = null;
+      function clearStoryHl() {{
+        for (let i = 0; i < SWORDS.length; i++) {{
+          const el = document.getElementById("st-w-" + i);
+          if (el) {{ el.style.background = "transparent"; el.style.color = "#1e293b"; }}
+        }}
+      }}
+      function stopStoryRead() {{
+        if (stTimer) clearInterval(stTimer);
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        clearStoryHl();
+      }}
+      function speakStoryWord(txt) {{
+        stopStoryRead();
+        if (!window.speechSynthesis) return;
+        const u = new SpeechSynthesisUtterance(txt);
+        u.lang = SLANG; u.rate = 0.8;
+        window.speechSynthesis.speak(u);
+      }}
+      function startStoryRead(rate) {{
+        stopStoryRead();
+        if (window.speechSynthesis) {{
+          const u = new SpeechSynthesisUtterance(SWORDS.join(" "));
+          u.lang = SLANG; u.rate = rate;
+          u.onend = () => {{ if (stTimer) clearInterval(stTimer); setTimeout(clearStoryHl, 500); }};
+          window.speechSynthesis.speak(u);
+        }}
+        let i = 0;
+        stTimer = setInterval(() => {{
+          clearStoryHl();
+          if (i < SWORDS.length) {{
+            const el = document.getElementById("st-w-" + i);
+            if (el) {{ el.style.background = "#fde047"; el.style.color = "#7c2d12"; }}
+            i++;
+          }} else {{
+            clearInterval(stTimer);
+          }}
+        }}, Math.round(460 / rate));
+      }}
+    </script>
+    """
+    components.html(reader_html, height=270, scrolling=True)
+
+    st.success(f"🌟 **Moral of the Story:** {active_story['moral']}")
+
+    v_col, q_col = st.columns([1, 1.3], gap="large")
+    with v_col:
+        st.markdown("##### 📘 Story Vocabulary")
+        for v in active_story["vocabulary"]:
+            st.markdown(f"- **{v['word']}** — {v['meaning']}")
+    with q_col:
+        st.markdown("##### 🧠 Story Quiz")
+        st_ans = {}
+        for qi, qobj in enumerate(active_story["comprehension"]):
+            st.markdown(f"**Q{qi + 1}:** {qobj['q']}")
+            st_ans[qi] = st.radio(
+                f"sq_{qi}",
+                qobj["options"],
+                horizontal=True,
+                key=f"story_q_{active_story['id']}_{qi}",
+                label_visibility="collapsed",
+            )
+        if st.button("✅ Complete Story & Quiz", key="btn_story_quiz_sub", type="primary"):
+            ok = sum(1 for qi, qobj in enumerate(active_story["comprehension"]) if st_ans.get(qi) == qobj["answer"])
+            pct = round((ok / max(1, len(active_story["comprehension"]))) * 100.0, 1)
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Stories",
+                activity_type=active_story["title"],
+                language=active_story["language"],
+                difficulty=active_story["difficulty"],
+                score_pct=pct,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            _celebrate_reward(res, f"Story Quiz ({ok}/{len(active_story['comprehension'])})")

@@ -17,6 +17,28 @@ import streamlit.components.v1 as components
 import auth_guard
 import telugu_reading_data as data
 import aksharamitra_engine as engine
+import akshara_curriculum_data as curr_data
+import akshara_learning_engine as learn_engine
+import akshara_ui_components as ui_comp
+import akshara_voice_config as voice_cfg
+
+
+def get_aksharamitra_robot_logo_b64() -> str:
+    """Load the official AksharaMitra robot mascot logo as a base64 data URI."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(base_dir, "static", "logos", "aksharamitra_robot_logo.png"),
+        os.path.join(base_dir, "static", "logos", "aksharamitra_kids_logo.png"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                with open(path, "rb") as f:
+                    encoded = base64.b64encode(f.read()).decode("utf-8")
+                return f"data:image/png;base64,{encoded}"
+            except Exception:
+                pass
+    return ""
 
 
 def get_shr_trinity_logo_b64() -> str:
@@ -52,24 +74,44 @@ def inject_custom_styles():
         """
         <style>
         /* Google Fonts Import for English & Telugu */
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Noto+Sans+Telugu:wght@400;500;700;800&display=swap');
 
-        /* Root Variables */
+        /* Root Variables - Concept 1 Sunshine Storytelling World */
         :root {
-            --gov-blue: #1e40af;
-            --gov-navy: #0f172a;
-            --gov-teal: #0d9488;
+            --gov-blue: #2563eb;
+            --gov-navy: #1e3a8a;
+            --gov-teal: #14b8a6;
             --gov-green: #10b981;
-            --gov-bg: #f8fafc;
-            --gov-card-border: #e2e8f0;
+            --gov-bg: #f0f9ff;
+            --gov-card-border: #bae6fd;
             --text-dark: #0f172a;
-            --text-muted: #64748b;
+            --text-muted: #475569;
+        }
+
+        /* Sunshine Background Canvas */
+        .stApp {
+            background: linear-gradient(180deg, #e0f2fe 0%, #fefce8 52%, #ecfdf5 100%) !important;
         }
 
         /* Global Typography */
         html, body, [class*="css"] {
-            font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: 'Nunito', 'Noto Sans Telugu', -apple-system, BlinkMacSystemFont, sans-serif;
             color: #0f172a;
+        }
+        h1, h2, h3, .gov-top-bar h1 {
+            font-family: 'Fredoka', 'Nunito', 'Noto Sans Telugu', sans-serif !important;
+        }
+        .ecr-card, .metric-card {
+            border-radius: 20px !important;
+            box-shadow: 0 6px 18px rgba(14, 116, 144, 0.09) !important;
+        }
+        .stButton > button {
+            border-radius: 14px !important;
+            font-weight: 800 !important;
+            transition: transform 0.15s ease !important;
+        }
+        .stButton > button:hover {
+            transform: translateY(-2px);
         }
 
         /* Telugu Unicode text class */
@@ -496,29 +538,29 @@ def init_session_state():
 # 3. GLOBAL HEADER, SIDEBAR NAVIGATION & FOOTER
 # ============================================================================
 def render_header():
-    """Render the official SHR Trinity — AksharaMitra header."""
-    logo_uri = get_shr_trinity_logo_b64()
+    """Render the Sunshine AksharaMitra header with the Robot Mascot Logo and SHR Trinity badge."""
+    robot_uri = get_aksharamitra_robot_logo_b64() or get_shr_trinity_logo_b64()
     logo_html = (
-        f'<img src="{logo_uri}" alt="SHR Trinity" style="width: 54px; height: 54px; border-radius: 12px; object-fit: contain; background: #ffffff; padding: 3px; box-shadow: 0 3px 10px rgba(0,0,0,0.22); flex-shrink: 0;" />'
-        if logo_uri
-        else '<span style="font-size: 2rem;">📖</span>'
+        f'<img src="{robot_uri}" alt="AksharaMitra Robot" style="width: 60px; height: 60px; border-radius: 16px; object-fit: contain; background: #ffffff; padding: 3px; box-shadow: 0 4px 12px rgba(0,0,0,0.22); flex-shrink: 0;" />'
+        if robot_uri
+        else '<span style="font-size: 2rem;">🤖</span>'
     )
     st.markdown(
         f"""
-        <div class="gov-top-bar" style="border-bottom: 3px solid #f59e0b;">
+        <div class="gov-top-bar" style="background: linear-gradient(90deg, #0284c7 0%, #2563eb 55%, #4f46e5 100%); border-radius: 22px; border-bottom: 4px solid #fde047;">
             <div style="display: flex; align-items: center; gap: 14px;">
                 {logo_html}
                 <div>
                     <h1>
-                        <span>📖 AksharaMitra (అక్షరమిత్ర)</span>
-                        <span style="font-size: 0.95rem; font-weight: 500; opacity: 0.92; color: #fde68a;">| Every Child Heard. Every Reader Empowered.</span>
+                        <span>AksharaMitra (అక్షరమిత్ర)</span>
+                        <span style="font-size: 0.95rem; font-weight: 600; opacity: 0.95; color: #fde047;">| Sunshine Bilingual Learning World</span>
                     </h1>
-                    <p>AI-Powered Bilingual Reading Intelligence &amp; Personalized Learning Platform • An Education Technology Innovation by <b>SHR Trinity</b></p>
+                    <p>Read • Listen • Sing • Play — AI-Powered Telugu &amp; English Learning by <b>SHR Trinity</b></p>
                 </div>
             </div>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <span class="gov-badge" style="background: rgba(229, 25, 35, 0.35); border-color: rgba(252, 165, 165, 0.5);">🏢 SHR TRINITY</span>
-                <span class="gov-badge" style="background: rgba(16, 185, 129, 0.35);">🟢 AKSHARAMITRA LIVE</span>
+                <span class="gov-badge" style="background: rgba(249, 115, 22, 0.85); border-color: #fed7aa;">🏢 SHR TRINITY</span>
+                <span class="gov-badge" style="background: rgba(16, 185, 129, 0.85);">🌈 KIDS EDITION</span>
             </div>
         </div>
         """,
@@ -527,8 +569,8 @@ def render_header():
 
 
 def render_sidebar():
-    """Render professional navigation sidebar with AksharaMitra branding, student switch, and quick links."""
-    logo_uri = get_shr_trinity_logo_b64()
+    """Render professional navigation sidebar with AksharaMitra Robot Logo branding."""
+    logo_uri = get_aksharamitra_robot_logo_b64() or get_shr_trinity_logo_b64()
     sidebar_logo_html = (
         f'<img src="{logo_uri}" alt="SHR Trinity" style="width: 58px; height: 58px; border-radius: 50%; object-fit: contain; background: #ffffff; padding: 3px; border: 2px solid #1e40af; margin-bottom: 6px; box-shadow: 0 3px 8px rgba(0,0,0,0.12);" />'
         if logo_uri
@@ -590,12 +632,16 @@ def render_sidebar():
             unsafe_allow_html=True,
         )
         student_nav_options = [
-            ("student_dashboard", "1. Student Dashboard", "🏠"),
-            ("reading_assessment", "2. Reading & Listen-Follow", "🎙️"),
-            ("reading_analysis", "3. AI Reading Analysis", "🔍"),
-            ("assessment_results", "4. Results & Remedial Plan", "📊"),
-            ("akshara_phonics_lab", "5. Akshara, Phonics & Keyboard", "🔤"),
-            ("bilingual_library", "6. Library, Quiz & Companion", "📚"),
+            ("student_dashboard", "1. Home & Learning World", "🏠"),
+            ("akshara_phonics_lab", "2. Aksharamala & Phonics", "🔤"),
+            ("stories_world", "3. Illustrated Stories", "📚"),
+            ("music_rhymes", "4. Music & Rhymes", "🎵"),
+            ("learning_games", "5. Interactive Games", "🎮"),
+            ("daily_challenges", "6. Daily Challenges & Badges", "📅"),
+            ("reading_assessment", "7. Reading & Listen-Follow", "🎙️"),
+            ("reading_analysis", "8. AI Reading Analysis", "🔍"),
+            ("assessment_results", "9. Results & Remedial Plan", "📊"),
+            ("bilingual_library", "10. Library, Quiz & Companion", "📖"),
         ]
         for screen_key, label, icon in student_nav_options:
             is_active = st.session_state["active_screen"] == screen_key
@@ -661,27 +707,35 @@ def render_student_dashboard():
     initial_char = _html.escape(student["name"][0].upper() if student["name"] else "L")
     is_new_user = (summary["sessions_started"] == 0 and summary["completed_records"] == 0)
 
-    # Personalized Welcome Banner
+    robot_uri = get_aksharamitra_robot_logo_b64()
+    robot_img_html = (
+        f'<img src="{robot_uri}" alt="AksharaMitra Robot Buddy" style="width: 112px; height: 112px; border-radius: 22px; object-fit: contain; background: #ffffff; padding: 6px; box-shadow: 0 8px 20px rgba(0,0,0,0.18);" />'
+        if robot_uri
+        else '<div style="font-size: 4rem; line-height: 1;">🤖</div>'
+    )
+
+    # Concept 1: Sunshine Storytelling Hero Banner featuring the AksharaMitra Robot Logo
     st.markdown(
         f"""
-        <div class="student-profile-badge">
-            <div class="student-avatar" style="background: linear-gradient(135deg, #1e40af, #0d9488); color: #ffffff; font-weight: 800; font-size: 1.5rem;">
-                {initial_char}
-            </div>
-            <div style="flex: 1;">
-                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                    <h2 style="margin: 0; color: #1e3a8a; font-size: 1.45rem;">
-                        Welcome back, {safe_name}! (స్వాగతం, {safe_name})
-                    </h2>
-                    <span class="status-pill status-proficient">{_html.escape(student['reading_level'])}</span>
+        <div style="background: linear-gradient(135deg, #38bdf8 0%, #2563eb 60%, #4f46e5 100%); color: white; border-radius: 24px; padding: 24px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 18px; box-shadow: 0 12px 28px rgba(37,99,235,0.22); margin-bottom: 18px;">
+            <div style="flex: 1.5; min-width: 260px;">
+                <span style="background: #fde047; color: #713f12; padding: 5px 14px; border-radius: 999px; font-weight: 800; font-size: 0.8rem;">
+                    ✨ {_html.escape(student['reading_level'].upper())} • {_html.escape(student['grade'].upper())}
+                </span>
+                <h2 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 1.85rem; line-height: 1.2;">
+                    Welcome back, {safe_name}! (స్వాగతం, {safe_name}) 🌈
+                </h2>
+                <p style="margin: 0 0 8px 0; color: #e0f2fe; font-size: 0.96rem;">
+                    Learn Telugu &amp; English through <b>Illustrated Stories, Songs, Phonics &amp; Fun Games</b> with your AksharaMitra Robot Buddy!
+                </p>
+                <div style="font-size: 0.84rem; color: #fef08a;">
+                    <b>Email:</b> {safe_email} &nbsp;&bull;&nbsp; <b>Account ID:</b> {_html.escape(student['student_id'])}
                 </div>
-                <div style="font-size: 0.88rem; color: #475569; margin-top: 4px;">
-                    <b>Email:</b> {safe_email} &nbsp;&bull;&nbsp; <b>Grade:</b> {_html.escape(student['grade'])} &nbsp;&bull;&nbsp; <b>Account ID:</b> {_html.escape(student['student_id'])}
-                </div>
             </div>
-            <div style="text-align: right; border-left: 2px dashed #93c5fd; padding-left: 18px;">
-                <div style="font-size: 1.4rem; font-weight: 800; color: #ea580c;">🔥 {summary['streak_days']} Days</div>
-                <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">ACTIVE READING STREAK</div>
+            <div style="background: rgba(255,255,255,0.18); border-radius: 20px; padding: 16px 20px; text-align: center; min-width: 195px; border: 2px solid rgba(255,255,255,0.35);">
+                {robot_img_html}
+                <div style="font-weight: 800; font-size: 1rem; margin-top: 8px; color: #ffffff;">AksharaMitra Buddy</div>
+                <div style="font-size: 0.86rem; color: #fde047; font-weight: 800;">🔥 {summary['streak_days']} Days Streak &bull; {summary['points']} XP</div>
             </div>
         </div>
         """,
@@ -746,6 +800,63 @@ def render_student_dashboard():
             """,
             unsafe_allow_html=True,
         )
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # Learning Journey Quick-Launch & Personalized AI Recommendations (Modules 7, 8, 9)
+    ext_gam = learn_engine.get_student_extended_gamification(student["student_id"])
+    ai_plan = learn_engine.generate_holistic_ai_recommendations(student["student_id"])
+
+    st.markdown("#### 🎨 Explore Your Learning Worlds")
+    ql_cols = st.columns(5)
+    quick_items = [
+        ("🅰️ అచ్చులు & హల్లులు", "akshara_phonics_lab", "Letters, Phonics & Tracing"),
+        ("📚 Illustrated Stories", "stories_world", "Panchatantra & Moral Tales"),
+        ("🎵 Music & Rhymes", "music_rhymes", "Songs & Audio Chants"),
+        ("🎮 Fun Word Games", "learning_games", "Memory, Match & Builders"),
+        ("🎙️ Reading Checkup", "reading_assessment", f"{ext_gam['stars']} ⭐ • AI Fluency"),
+    ]
+    for q_idx, (q_lbl, q_scr, q_sub) in enumerate(quick_items):
+        with ql_cols[q_idx]:
+            if st.button(f"{q_lbl}\n\n{q_sub}", key=f"dash_ql_{q_scr}", use_container_width=True):
+                st.session_state["active_screen"] = q_scr
+                st.rerun()
+
+    # Personalized AI Recommendations + Milestone Progress
+    rec_c1, rec_c2 = st.columns([1.4, 1], gap="large")
+    with rec_c1:
+        st.markdown("#### 🤖 Personalized AI Learning Path")
+        for r_idx, rec in enumerate(ai_plan.get("recommendations", [])):
+            rc1, rc2 = st.columns([3.2, 1])
+            with rc1:
+                st.markdown(
+                    f"""
+                    <div class="ecr-card" style="border-left: 4px solid #0d9488; padding: 10px 14px; margin-bottom: 8px;">
+                        <span class="status-pill status-proficient">{_html.escape(rec['badge'])}</span>
+                        <div style="font-weight:700; color:#1e3a8a; margin-top:4px;">{_html.escape(rec['title'])}</div>
+                        <div style="font-size:0.84rem; color:#475569;">{_html.escape(rec['reason'])}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            with rc2:
+                st.markdown("<br>", unsafe_allow_html=True)
+                if st.button("Practice ➜", key=f"ai_rec_go_{r_idx}", use_container_width=True):
+                    st.session_state["active_screen"] = rec["target_screen"]
+                    st.rerun()
+
+    with rec_c2:
+        st.markdown("#### 🌟 Milestone & Weekly Goal")
+        curr_m = ext_gam["milestone"]
+        next_m = ext_gam["next_milestone"]
+        wg = ext_gam["weekly_goal"]
+        st.info(
+            f"**Current Rank:** {curr_m['title']}\n\n"
+            f"**Stars Collected:** {ext_gam['stars']} ⭐\n\n"
+            f"**Weekly Goal:** {wg['current']} / {wg['target']} Activities\n\n"
+            f"**Next Milestone:** {next_m['title']} ({next_m['min_xp']} XP)"
+        )
+        st.progress(min(1.0, wg["current"] / max(1, wg["target"])))
 
     st.markdown("<br>", unsafe_allow_html=True)
 
@@ -954,6 +1065,7 @@ def render_reading_assessment():
 
     # Interactive Listen-and-Follow Karaoke Component (TTS + Word-by-Word & Sentence Highlighting + Slow Mode)
     st.markdown("#### 🔊 Listen-and-Follow Guided Reading (వినండి మరియు అనుసరించండి)")
+    ui_comp.render_voice_badge("reading_assessment")
     ref_text_clean = passage["reference_text"].replace('"', "&quot;").replace("'", "&#39;")
     tts_lang_code = "te-IN" if lang == "Telugu" else "en-IN"
     words_list = passage["reference_text"].split()
@@ -2236,6 +2348,25 @@ def render_teacher_dashboard():
             hide_index=True,
         )
 
+    # Cross-Module Analytics & Recommended Interventions (Modules 8 & 9)
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("### 🧠 Class Learning Difficulties & AI Intervention Recommendations")
+    enh_stats = learn_engine.get_enhanced_teacher_analytics()
+    ic1, ic2 = st.columns(2, gap="large")
+    with ic1:
+        st.markdown("##### 📊 Interactive Module Engagement")
+        if enh_stats["module_stats"]:
+            st.dataframe(pd.DataFrame(enh_stats["module_stats"]), use_container_width=True, hide_index=True)
+        else:
+            st.caption("No interactive Aksharamala, Phonics, Music, or Game activities recorded yet.")
+        st.metric("📅 Total Daily Challenges Completed", enh_stats["total_daily_challenges"])
+    with ic2:
+        st.markdown("##### 🎯 Recommended Student Interventions")
+        if enh_stats["interventions"]:
+            st.dataframe(pd.DataFrame(enh_stats["interventions"]), use_container_width=True, hide_index=True)
+        else:
+            st.caption("No reading difficulties flagged yet. Interventions appear automatically as students complete assessments.")
+
 
 # ============================================================================
 # 8B. SCREEN 6: TELUGU AKSHARA INTELLIGENCE, PHONICS, PRONUNCIATION COACH & VIRTUAL KEYBOARD
@@ -2261,19 +2392,60 @@ def render_akshara_phonics_lab():
         "🎙️ 4. AI Pronunciation Coach",
     ])
 
+    student = get_active_authenticated_student()
+    ui_comp.render_voice_badge("aksharamala_phonics")
+
     with tab_te:
-        st.markdown("#### 🅰️ అచ్చులు (Achulu - 16 Vowels) & హల్లులు (Hallulu - 36 Consonants)")
-        sub_c1, sub_c2 = st.columns([1, 1.2], gap="medium")
-        with sub_c1:
-            st.markdown("##### అచ్చులు (Achulu)")
-            st.dataframe(pd.DataFrame(engine.TELUGU_ACHULU), use_container_width=True, hide_index=True, height=260)
-        with sub_c2:
-            st.markdown("##### హల్లులు & మహాప్రాణాక్షరాలు (Hallulu & Mahapranalu)")
+        st.markdown("#### 🅰️ Interactive అచ్చులు (Achulu) & హల్లులు (Hallulu) — Tap Any Letter to Hear!")
+        te_mode = st.radio(
+            "Explore Telugu Letters:",
+            ["🎴 Flashcard Carousel", "అచ్చులు (Achulu - 16)", "హల్లులు (Hallulu - 36)", "అల్పప్రాణ vs మహాప్రాణ (Pronunciation Pairs)", "✍️ Telugu Writing Pad"],
+            horizontal=True,
+            key="te_lab_mode",
+        )
+        if te_mode == "🎴 Flashcard Carousel":
+            fc_cards = [
+                {"letter": a["letter"], "sub": a["trans"], "example": a["example"], "speak": a["letter"]}
+                for a in (engine.TELUGU_ACHULU + engine.TELUGU_HALLULU)
+            ]
+            ui_comp.render_flashcard_carousel(fc_cards, tts_lang="te-IN", key_prefix="te_fc")
+        elif te_mode == "అచ్చులు (Achulu - 16)":
+            ach_cards = [
+                {"letter": a["letter"], "sub": a["trans"], "example": a["example"], "speak": a["letter"]}
+                for a in engine.TELUGU_ACHULU
+            ]
+            ui_comp.render_interactive_letter_cards(ach_cards, tts_lang="te-IN", height=320)
+            if st.button("✅ Mark Achulu Practiced (+XP & Stars)", key="btn_te_ach_done", type="primary"):
+                res = learn_engine.record_learning_activity(
+                    student_id=student["student_id"],
+                    module_name="Aksharamala",
+                    activity_type="Telugu Achulu Cards",
+                    language="Telugu",
+                    score_pct=100.0,
+                    student_name=student["name"],
+                    grade=student["grade"],
+                    user_email=student["email"],
+                )
+                ui_comp._celebrate_reward(res, "Telugu Achulu Practice")
+        elif te_mode == "హల్లులు (Hallulu - 36)":
             only_maha = st.checkbox("Show only Mahapranalu (మహాప్రాణాక్షరాలు: ఖ, ఘ, ఛ, ఝ, ఠ, ఢ, థ, ధ, ఫ, భ, ష, హ)", value=False)
             h_list = [h for h in engine.TELUGU_HALLULU if (not only_maha or h["is_mahaprana"])]
-            # Rename raw DB column to user-friendly header
-            h_df = pd.DataFrame(h_list).rename(columns={"is_mahaprana": "Aspirated (మహాప్రాణ)"})
-            st.dataframe(h_df, use_container_width=True, hide_index=True, height=260)
+            h_cards = [
+                {
+                    "letter": h["letter"],
+                    "sub": f"{h['trans']} {'(Maha)' if h['is_mahaprana'] else ''}",
+                    "example": h["example"],
+                    "speak": h["letter"],
+                }
+                for h in h_list
+            ]
+            ui_comp.render_interactive_letter_cards(h_cards, tts_lang="te-IN", height=340)
+        elif te_mode == "అల్పప్రాణ vs మహాప్రాణ (Pronunciation Pairs)":
+            st.dataframe(pd.DataFrame(curr_data.TELUGU_PRANA_PAIRS), use_container_width=True, hide_index=True)
+        else:
+            te_trace_choices = [a["letter"] for a in engine.TELUGU_ACHULU[:10]] + [h["letter"] for h in engine.TELUGU_HALLULU[:10]]
+            chosen_te_l = st.selectbox("Select Telugu letter to trace:", te_trace_choices, key="te_trace_sel")
+            ui_comp.render_writing_pad(chosen_te_l, "Trace slowly along the curves and top Talakattu (తలకట్టు).", pad_id="te_pad")
 
         st.markdown("---")
         g_col1, g_col2 = st.columns([1, 1], gap="large")
@@ -2306,7 +2478,11 @@ def render_akshara_phonics_lab():
                 st.dataframe(pd.DataFrame(seg_res), use_container_width=True, hide_index=True)
 
     with tab_en:
-        st.markdown("#### 🔤 English Phonics, Sound Blending & Syllable Decoder")
+        ui_comp.render_english_alphabet_module(student)
+        st.markdown("---")
+        ui_comp.render_phonics_blending_and_quiz(student)
+        st.markdown("---")
+        st.markdown("#### 🔤 English Phonics Reference & Syllable Decoder")
         p_col1, p_col2 = st.columns([1.1, 1], gap="large")
         with p_col1:
             for cat_name, items in engine.ENGLISH_PHONICS_CATEGORIES.items():
@@ -2718,6 +2894,14 @@ def render_main_app():
         render_assessment_results()
     elif current_screen == "akshara_phonics_lab":
         render_akshara_phonics_lab()
+    elif current_screen == "stories_world":
+        ui_comp.render_stories_world(get_active_authenticated_student())
+    elif current_screen == "music_rhymes":
+        ui_comp.render_music_rhymes_studio(get_active_authenticated_student())
+    elif current_screen == "learning_games":
+        ui_comp.render_learning_games_arcade(get_active_authenticated_student())
+    elif current_screen == "daily_challenges":
+        ui_comp.render_daily_challenges_hub(get_active_authenticated_student())
     elif current_screen == "bilingual_library":
         render_bilingual_library()
     elif current_screen == "teacher_dashboard":

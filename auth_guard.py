@@ -269,6 +269,55 @@ def init_auth_tables():
     )
     cur.execute(
         """
+        CREATE TABLE IF NOT EXISTS akshara_learning_activities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            module_name TEXT NOT NULL,
+            activity_type TEXT NOT NULL,
+            language TEXT DEFAULT 'Telugu',
+            difficulty TEXT DEFAULT 'Beginner',
+            score_pct REAL DEFAULT 0.0,
+            points_earned INTEGER DEFAULT 0,
+            stars_earned INTEGER DEFAULT 0,
+            weak_items_json TEXT DEFAULT '[]',
+            details_json TEXT DEFAULT '{}',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_daily_challenges (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            challenge_date TEXT NOT NULL,
+            challenge_type TEXT NOT NULL,
+            language TEXT DEFAULT 'Telugu',
+            difficulty TEXT DEFAULT 'Beginner',
+            score_pct REAL DEFAULT 0.0,
+            points_earned INTEGER DEFAULT 0,
+            stars_earned INTEGER DEFAULT 0,
+            completed_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, challenge_date, challenge_type)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_learning_goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            week_start TEXT NOT NULL,
+            goal_type TEXT NOT NULL,
+            target_count INTEGER DEFAULT 5,
+            current_count INTEGER DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, week_start, goal_type)
+        )
+        """
+    )
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS mockmate_interview_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_email TEXT NOT NULL,
