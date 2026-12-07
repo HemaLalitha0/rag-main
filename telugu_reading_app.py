@@ -888,98 +888,163 @@ def render_student_dashboard():
     sticker_icons = {"none": "", "sticker_star": "🌟", "sticker_lotus": "🪷", "sticker_rocket": "🚀"}
     buddy_badge = f"{outfit_icons.get(wallet['equipped']['outfit'], '')} {sticker_icons.get(wallet['equipped']['sticker'], '')}".strip()
 
-    # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo & CTA inside
+    # Exact Replica of Reference Homescreen Hero (Left White Cloud Typography + Right Rounded Scene)
+    kids_uri = ""
+    kids_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logos", "aksharamitra_kids_logo.png")
+    if os.path.exists(kids_path):
+        import base64
+        with open(kids_path, "rb") as _kf:
+            kids_uri = "data:image/png;base64," + base64.b64encode(_kf.read()).decode("utf-8")
+
+    scene_img_html = (
+        f'<img src="{kids_uri}" alt="AksharaMitra Reading Scene" style="width:100%; max-width:260px; border-radius:24px; object-fit:cover; box-shadow:0 12px 26px rgba(15,23,42,0.16);" />'
+        if kids_uri
+        else robot_img_html
+    )
+
     with st.container(key="c1_hero_box"):
-        h_left, h_right = st.columns([1.6, 1], gap="medium")
+        h_left, h_right = st.columns([1.35, 1.15], gap="large")
         with h_left:
             st.markdown(
                 f"""
-                <div>
-                    <span style="background: #fde047; color: #312e81; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 0.78rem;">
-                        ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
+                <div style="background:#ffffff; border-radius:30px; padding:24px 28px; box-shadow:0 12px 28px rgba(15,23,42,0.10);">
+                    <span style="background:#e0f2fe; color:#0099e5; padding:4px 12px; border-radius:999px; font-weight:800; font-size:0.76rem;">
+                        ✨ Welcome back, {safe_name}! • {_html.escape(student['grade'])} • {safe_email}
                     </span>
-                    <h1 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 2.25rem; line-height: 1.15;">
-                        AksharaMitra Kids Academy
+                    <h1 style="margin:12px 0 8px 0; color:#1e3a8a; font-family:'Fredoka','Nunito',sans-serif; font-size:2.2rem; line-height:1.15;">
+                        Where Young Readers<br>
+                        <span style="color:#f59e0b;">Grow</span> <span style="color:#ec4899;">Big Dreams</span>
                     </h1>
-                    <p style="margin: 0 0 12px 0; color: #f3e8ff; font-size: 1.02rem; font-weight: 600;">
-                        Telugu &amp; English • Nursery–Class 10 • Email: {safe_email}
+                    <p style="margin:0 0 10px 0; color:#475569; font-size:0.98rem; line-height:1.5;">
+                        A safe, joyful Telugu &amp; English reading universe where every child learns letters, stories, and fluency every single day.
                     </p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            hc1, hc2, hc3 = st.columns([1.2, 1.1, 1.1])
+            hc1, hc2, hc3 = st.columns([1.15, 1.15, 0.95])
             with hc1:
-                if st.button("Start Today's Adventure", key="c1_hero_adv_btn", use_container_width=True):
-                    st.session_state["active_screen"] = "daily_challenges"
+                if st.button("Discover More ➜", key="c1_hero_adv_btn", use_container_width=True):
+                    st.session_state["active_screen"] = "bilingual_library"
                     st.rerun()
             with hc2:
-                if st.button("🎙️ AI Reading Checkup", key="c1_hero_read_btn", use_container_width=True):
+                if st.button("🎙️ Start Reading", key="c1_hero_read_btn", use_container_width=True):
                     st.session_state["active_screen"] = "reading_assessment"
                     st.rerun()
             with hc3:
-                if st.button(f"🛍️ Shop ({wallet['available_stars']} ⭐)", key="c1_hero_shop_btn", use_container_width=True):
+                if st.button(f"⭐ {wallet['available_stars']} Shop", key="c1_hero_shop_btn", use_container_width=True):
                     st.session_state["active_screen"] = "reward_shop"
                     st.rerun()
         with h_right:
             st.markdown(
                 f"""
-                <div style="display:flex; align-items:center; justify-content:center; gap:14px; background: rgba(255,255,255,0.16); border-radius: 24px; padding: 14px 18px; border: 2px solid rgba(255,255,255,0.35);">
-                    <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#fde047; line-height:1.6;">
-                        అ<br>ఆ
-                    </div>
-                    <div style="text-align:center;">
-                        {robot_img_html}
-                        <div style="font-size:0.85rem; color:#fde047; font-weight:800; margin-top:4px;">{buddy_badge or '🤖 Buddy'}</div>
-                    </div>
-                    <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#bae6fd; line-height:1.6;">
-                        A<br>B
+                <div style="background:linear-gradient(180deg,#bae6fd 0%,#dcfce7 100%); border:4px solid #ffffff; border-radius:36px; padding:18px; text-align:center; box-shadow:0 14px 32px rgba(0,153,229,0.20);">
+                    <div style="display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap;">
+                        {scene_img_html}
+                        <div style="text-align:center;">
+                            {robot_img_html.replace('width: 145px; height: 145px;', 'width: 88px; height: 88px;')}
+                            <div style="margin-top:6px; background:#ffd43b; color:#0f172a; padding:3px 10px; border-radius:999px; font-weight:800; font-size:0.75rem;">
+                                {buddy_badge or '🤖 Akshara Buddy'}
+                            </div>
+                        </div>
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
+
+    # Overlapping 4-Icon White Trust Strip (matching reference)
+    st.markdown(
+        """
+        <div style="background:#ffffff; border-radius:22px; padding:14px 20px; margin:14px 0 18px 0; box-shadow:0 8px 24px rgba(15,23,42,0.08); display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; text-align:center;">
+            <div><div style="font-size:1.5rem;">📚</div><b style="color:#1e3a8a;font-size:0.9rem;">Play &amp; Learn</b><div style="font-size:0.76rem;color:#64748b;">Learning through stories &amp; play</div></div>
+            <div><div style="font-size:1.5rem;">🛡️</div><b style="color:#1e3a8a;font-size:0.9rem;">Safe Environment</b><div style="font-size:0.76rem;color:#64748b;">Child-safe Telugu &amp; English</div></div>
+            <div><div style="font-size:1.5rem;">👩‍🏫</div><b style="color:#1e3a8a;font-size:0.9rem;">Expert Teachers &amp; AI</b><div style="font-size:0.76rem;color:#64748b;">Verified reading support</div></div>
+            <div><div style="font-size:1.5rem;">💖</div><b style="color:#1e3a8a;font-size:0.9rem;">Happy Readers</b><div style="font-size:0.76rem;color:#64748b;">Building confidence daily</div></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if is_new_user:
         st.info(
             "Your reading journey starts here! Complete your first reading activity to see your progress and achievements."
         )
 
-    # TeluguKids Stories Inspired "Education." Bright Sky-Blue Section (#00a8e8)
+    # "Our Programs" 4 Pastel Rounded Cards (matching reference exactly)
+    st.markdown("<h2 style='text-align:center; color:#1e3a8a; font-family:Fredoka,sans-serif; margin:8px 0 14px 0;'>Our Programs</h2>", unsafe_allow_html=True)
+    prog_cols = st.columns(4, gap="medium")
+    programs = [
+        ("Pre-Primary – UKG", "Ages 3–6 Years", "A joyful start with letters, sounds & stories.", "#fefce8", "#f59e0b", "🐯", "Nursery"),
+        ("Classes 1 – 2", "Ages 6–8 Years", "Phonics, Guninthalu, simple words & reading.", "#f0f9ff", "#0099e5", "🐰", "Class 1"),
+        ("Classes 3 – 5", "Ages 8–11 Years", "Fluency, vocabulary, grammar & story comprehension.", "#fdf2f8", "#ec4899", "🐘", "Class 4"),
+        ("Classes 6 – 10", "Ages 11–16 Years", "Analytical reading, mastery & advanced skills.", "#f0fdf4", "#20c997", "🦛", "Class 8"),
+    ]
+    for p_idx, (p_title, p_age, p_desc, p_bg, p_acc, p_ico, p_cls) in enumerate(programs):
+        with prog_cols[p_idx]:
+            st.markdown(
+                f"""
+                <div style="background:{p_bg}; border-radius:24px; padding:18px 14px; text-align:center; min-height:215px; border:2px solid #ffffff; box-shadow:0 8px 20px rgba(15,23,42,0.06);">
+                    <div style="font-size:3.2rem; line-height:1.1; margin-bottom:8px;">{p_ico}</div>
+                    <h4 style="margin:4px 0; color:#1e3a8a; font-family:Fredoka,sans-serif;">{p_title}</h4>
+                    <div style="font-size:0.78rem; color:{p_acc}; font-weight:800; margin-bottom:6px;">({p_age})</div>
+                    <p style="font-size:0.82rem; color:#475569; line-height:1.4; margin:0;">{p_desc}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("Learn More ➜", key=f"ls_prog_{p_idx}", use_container_width=True):
+                st.session_state["selected_grade"] = p_cls
+                st.session_state["active_screen"] = "bilingual_library"
+                st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # Bright Blue Wavy "Fun Activities • Happy Learning" Section with 4 Circular Cards
     with st.container(key="tks_edu_section"):
-        st.markdown(
-            """
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
-              <h2 style="margin:0; color:#ffffff; font-size:2rem;">Education.</h2>
-              <div style="color:#e0f2fe; font-size:0.95rem; font-weight:600;">
-                Telugu &amp; English learning is easy and fun — letters, grammar, stories, rhymes &amp; AI reading!
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        ed1, ed2, ed3 = st.columns(3, gap="medium")
-        edu_cards = [
-            ("10+ LESSONS • Telugu & English", "Alphabet, Phonics & Tracing", "Learn Telugu Achulu, Hallulu, Guninthalu & English A–Z, Phonics & Stroke Scoring!", "linear-gradient(135deg,#6d28d9,#8b5cf6)", "akshara_phonics_lab", "OPEN ACADEMY ➜"),
-            ("7+ GAMES • Adaptive AI", "Games, Grammar & Riddles", "Play Timed Picture Match, Memory Match, Word Builder & Telugu Grammar Puzzles!", "linear-gradient(135deg,#ec4899,#f43f5e)", "learning_games", "PLAY NOW ➜"),
-            ("MULTI-PAGE • Audio & AI", "Picture Books & Reading AI", "Read illustrated stories with Hema & take AI Reading Checkups with Manideep!", "linear-gradient(135deg,#0ea5e9,#10b981)", "stories_world", "READ & ASSESS ➜"),
-        ]
-        for idx, (badge, title, desc, bg, scr, cta) in enumerate(edu_cards):
-            with (ed1, ed2, ed3)[idx]:
-                st.markdown(
-                    f"""
-                    <div style="background:{bg}; color:#ffffff; border-radius:20px; padding:18px; min-height:175px; box-shadow:0 8px 18px rgba(0,0,0,0.14);">
-                      <span style="background:#ffffff; color:#0f172a; padding:4px 10px; border-radius:999px; font-size:0.72rem; font-weight:800;">{badge}</span>
-                      <h3 style="margin:12px 0 6px 0; color:#ffffff; font-size:1.25rem;">{title}</h3>
-                      <p style="margin:0; color:rgba(255,255,255,0.92); font-size:0.88rem; line-height:1.5;">{desc}</p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                with st.container(key=f"tks_edu_btn_{idx}"):
-                    if st.button(cta, key=f"tks_edu_go_{idx}", use_container_width=True):
-                        st.session_state["active_screen"] = scr
-                        st.rerun()
+        fa_l, fa_r = st.columns([1.15, 2.2], gap="medium")
+        with fa_l:
+            st.markdown(
+                """
+                <div style="color:#ffffff; padding:10px 6px;">
+                    <h2 style="margin:0 0 8px 0; color:#ffffff; font-family:Fredoka,sans-serif; font-size:1.85rem; line-height:1.2;">
+                        Fun Activities<br>Happy Learning
+                    </h2>
+                    <p style="color:#e0f2fe; font-size:0.9rem; line-height:1.5;">
+                        From Telugu &amp; English letters to stories, rhymes and games, every activity helps your child read confidently.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("View All Activities ➜", key="ls_view_all_act", use_container_width=True):
+                st.session_state["active_screen"] = "daily_challenges"
+                st.rerun()
+        with fa_r:
+            act_cols = st.columns(4)
+            circ_acts = [
+                ("🔤", "Letters & Phonics", "akshara_phonics_lab", "#fef3c7"),
+                ("🎵", "Music & Rhymes", "music_rhymes", "#fce7f3"),
+                ("🎮", "Learning Games", "learning_games", "#dcfce7"),
+                ("📖", "Story Time", "stories_world", "#e0f2fe"),
+            ]
+            for a_idx, (a_ico, a_lbl, a_scr, a_bg) in enumerate(circ_acts):
+                with act_cols[a_idx]:
+                    st.markdown(
+                        f"""
+                        <div style="text-align:center;">
+                            <div style="width:94px; height:94px; margin:0 auto 8px auto; border-radius:50%; background:{a_bg}; border:4px solid #ffffff; display:flex; align-items:center; justify-content:center; font-size:2.5rem; box-shadow:0 8px 18px rgba(0,0,0,0.16);">
+                                {a_ico}
+                            </div>
+                            <div style="color:#ffffff; font-weight:800; font-size:0.86rem;">{a_lbl}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    with st.container(key=f"tks_edu_btn_{a_idx}"):
+                        if st.button("Open", key=f"tks_edu_go_{a_idx}", use_container_width=True):
+                            st.session_state["active_screen"] = a_scr
+                            st.rerun()
 
     st.markdown("<br>", unsafe_allow_html=True)
     # 5 Chunky Category Cards (4 Circular-Inspired + AI Reading)
