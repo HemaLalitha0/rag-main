@@ -19,7 +19,7 @@ try:
         page_title="AksharaMitra | అక్షరమిత్ర – SHR Trinity",
         page_icon="📖",
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="collapsed",
     )
 except Exception:
     pass

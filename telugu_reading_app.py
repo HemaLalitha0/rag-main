@@ -88,9 +88,76 @@ def inject_custom_styles():
             --text-muted: #475569;
         }
 
-        /* Sunshine Background Canvas */
+        /* Sunshine Background Canvas (Concept 1) */
         .stApp {
-            background: linear-gradient(180deg, #e0f2fe 0%, #fefce8 52%, #ecfdf5 100%) !important;
+            background: linear-gradient(120deg, #bae6fd 0%, #f0f9ff 35%, #fefce8 68%, #fde68a 100%) !important;
+        }
+        /* Floating White Pill Top Nav Bar */
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] {
+            background: #ffffff;
+            border-radius: 999px;
+            padding: 10px 20px;
+            box-shadow: 0 8px 24px rgba(14, 116, 144, 0.14);
+            align-items: center;
+            margin-bottom: 18px;
+            border: 2px solid #e0f2fe;
+        }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] .stButton > button {
+            border-radius: 999px !important;
+            color: #ffffff !important;
+            border: none !important;
+            font-weight: 800 !important;
+            padding: 6px 12px !important;
+            box-shadow: 0 3px 0 rgba(15,23,42,0.16) !important;
+        }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(2) .stButton > button { background: #3b82f6 !important; }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(3) .stButton > button { background: #f87171 !important; }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(4) .stButton > button { background: #f59e0b !important; }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(5) .stButton > button { background: #10b981 !important; }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(6) .stButton > button { background: #8b5cf6 !important; }
+        .c1-pill-nav + div[data-testid="stHorizontalBlock"] > div:nth-child(7) .stButton > button { background: #f97316 !important; }
+
+        /* 5 Chunky 3D Colorful Category Cards */
+        .c1-cat-cards + div[data-testid="stHorizontalBlock"] .stButton > button {
+            min-height: 118px !important;
+            border-radius: 22px !important;
+            color: #ffffff !important;
+            border: none !important;
+            font-size: 1.05rem !important;
+            font-weight: 800 !important;
+            white-space: pre-line !important;
+            line-height: 1.35 !important;
+        }
+        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(1) .stButton > button {
+            background: linear-gradient(180deg, #ff7e79 0%, #f87171 100%) !important;
+            box-shadow: 0 6px 0 #dc2626 !important;
+        }
+        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(2) .stButton > button {
+            background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%) !important;
+            box-shadow: 0 6px 0 #d97706 !important;
+            color: #451a03 !important;
+        }
+        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(3) .stButton > button {
+            background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%) !important;
+            box-shadow: 0 6px 0 #059669 !important;
+        }
+        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(4) .stButton > button {
+            background: linear-gradient(180deg, #c084fc 0%, #8b5cf6 100%) !important;
+            box-shadow: 0 6px 0 #6d28d9 !important;
+        }
+        .c1-cat-cards + div[data-testid="stHorizontalBlock"] > div:nth-child(5) .stButton > button {
+            background: linear-gradient(180deg, #fdba74 0%, #f97316 100%) !important;
+            box-shadow: 0 6px 0 #c2410c !important;
+        }
+        /* Glossy Orange Hero CTA */
+        .c1-hero-cta .stButton > button {
+            background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%) !important;
+            color: #ffffff !important;
+            border: none !important;
+            border-radius: 999px !important;
+            padding: 12px 24px !important;
+            font-size: 1.02rem !important;
+            box-shadow: 0 5px 0 #9a3412 !important;
         }
 
         /* Global Typography */
@@ -538,34 +605,43 @@ def init_session_state():
 # 3. GLOBAL HEADER, SIDEBAR NAVIGATION & FOOTER
 # ============================================================================
 def render_header():
-    """Render the Sunshine AksharaMitra header with the Robot Mascot Logo and SHR Trinity badge."""
+    """Render Concept 1 Floating White Pill Top Navigation Bar with AksharaMitra Robot Logo."""
     robot_uri = get_aksharamitra_robot_logo_b64() or get_shr_trinity_logo_b64()
     logo_html = (
-        f'<img src="{robot_uri}" alt="AksharaMitra Robot" style="width: 60px; height: 60px; border-radius: 16px; object-fit: contain; background: #ffffff; padding: 3px; box-shadow: 0 4px 12px rgba(0,0,0,0.22); flex-shrink: 0;" />'
+        f'<img src="{robot_uri}" alt="AksharaMitra Robot" style="width: 44px; height: 44px; border-radius: 12px; object-fit: contain; background: #e0f2fe; padding: 2px;" />'
         if robot_uri
-        else '<span style="font-size: 2rem;">🤖</span>'
+        else '<span style="font-size: 1.8rem;">🤖</span>'
     )
-    st.markdown(
-        f"""
-        <div class="gov-top-bar" style="background: linear-gradient(90deg, #0284c7 0%, #2563eb 55%, #4f46e5 100%); border-radius: 22px; border-bottom: 4px solid #fde047;">
-            <div style="display: flex; align-items: center; gap: 14px;">
+    st.markdown('<div class="c1-pill-nav"></div>', unsafe_allow_html=True)
+    nav_cols = st.columns([2.2, 0.9, 0.9, 0.9, 0.9, 0.9, 0.95])
+    with nav_cols[0]:
+        st.markdown(
+            f"""
+            <div style="display:flex; align-items:center; gap:10px; padding:2px 0;">
                 {logo_html}
                 <div>
-                    <h1>
-                        <span>AksharaMitra (అక్షరమిత్ర)</span>
-                        <span style="font-size: 0.95rem; font-weight: 600; opacity: 0.95; color: #fde047;">| Sunshine Bilingual Learning World</span>
-                    </h1>
-                    <p>Read • Listen • Sing • Play — AI-Powered Telugu &amp; English Learning by <b>SHR Trinity</b></p>
+                    <div style="font-family:'Fredoka','Noto Sans Telugu',sans-serif; font-weight:800; font-size:1.3rem; color:#0f172a; line-height:1.1;">AksharaMitra</div>
+                    <div style="font-size:0.72rem; color:#0284c7; font-weight:700;">అక్షరమిత్ర • SHR Trinity</div>
                 </div>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <span class="gov-badge" style="background: rgba(249, 115, 22, 0.85); border-color: #fed7aa;">🏢 SHR TRINITY</span>
-                <span class="gov-badge" style="background: rgba(16, 185, 129, 0.85);">🌈 KIDS EDITION</span>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """,
+            unsafe_allow_html=True,
+        )
+    pill_targets = [
+        ("🏠 Home", "student_dashboard"),
+        ("🔤 Letters", "akshara_phonics_lab"),
+        ("📖 Stories", "stories_world"),
+        ("🎮 Games", "learning_games"),
+        ("🎵 Rhymes", "music_rhymes"),
+        ("👩‍🏫 Teacher", "teacher_dashboard"),
+    ]
+    for idx, (lbl, scr) in enumerate(pill_targets, start=1):
+        with nav_cols[idx]:
+            if st.button(lbl, key=f"top_pill_{scr}", use_container_width=True):
+                if scr == "teacher_dashboard":
+                    st.session_state["active_user_role"] = "Teacher"
+                st.session_state["active_screen"] = scr
+                st.rerun()
 
 
 def render_sidebar():
@@ -709,44 +785,145 @@ def render_student_dashboard():
 
     robot_uri = get_aksharamitra_robot_logo_b64()
     robot_img_html = (
-        f'<img src="{robot_uri}" alt="AksharaMitra Robot Buddy" style="width: 112px; height: 112px; border-radius: 22px; object-fit: contain; background: #ffffff; padding: 6px; box-shadow: 0 8px 20px rgba(0,0,0,0.18);" />'
+        f'<img src="{robot_uri}" alt="AksharaMitra Robot Buddy" style="width: 145px; height: 145px; border-radius: 28px; object-fit: contain; background: #ffffff; padding: 8px; box-shadow: 0 10px 24px rgba(0,0,0,0.2);" />'
         if robot_uri
-        else '<div style="font-size: 4rem; line-height: 1;">🤖</div>'
+        else '<div style="font-size: 4.5rem; line-height: 1;">🤖</div>'
     )
 
-    # Concept 1: Sunshine Storytelling Hero Banner featuring the AksharaMitra Robot Logo
+    # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo
     st.markdown(
         f"""
-        <div style="background: linear-gradient(135deg, #38bdf8 0%, #2563eb 60%, #4f46e5 100%); color: white; border-radius: 24px; padding: 24px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 18px; box-shadow: 0 12px 28px rgba(37,99,235,0.22); margin-bottom: 18px;">
+        <div style="background: linear-gradient(135deg, #38bdf8 0%, #2563eb 65%, #3b82f6 100%); color: white; border-radius: 26px; padding: 26px 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; box-shadow: 0 12px 28px rgba(37,99,235,0.22); margin-bottom: 14px; position: relative; overflow: hidden;">
             <div style="flex: 1.5; min-width: 260px;">
                 <span style="background: #fde047; color: #713f12; padding: 5px 14px; border-radius: 999px; font-weight: 800; font-size: 0.8rem;">
-                    ✨ {_html.escape(student['reading_level'].upper())} • {_html.escape(student['grade'].upper())}
+                    ✨ Welcome back, {safe_name}! (స్వాగతం, {safe_name}) • {_html.escape(student['grade'])}
                 </span>
-                <h2 style="margin: 10px 0 6px 0; color: #ffffff; font-size: 1.85rem; line-height: 1.2;">
-                    Welcome back, {safe_name}! (స్వాగతం, {safe_name}) 🌈
-                </h2>
-                <p style="margin: 0 0 8px 0; color: #e0f2fe; font-size: 0.96rem;">
-                    Learn Telugu &amp; English through <b>Illustrated Stories, Songs, Phonics &amp; Fun Games</b> with your AksharaMitra Robot Buddy!
+                <h1 style="margin: 12px 0 6px 0; color: #ffffff; font-size: 2.35rem; line-height: 1.15;">
+                    Sunshine Storytelling World
+                </h1>
+                <p style="margin: 0 0 10px 0; color: #e0f2fe; font-size: 1.05rem; font-weight: 600;">
+                    Bilingual Telugu &amp; English Adventures • Stories, Letters, Phonics &amp; Games!
                 </p>
-                <div style="font-size: 0.84rem; color: #fef08a;">
-                    <b>Email:</b> {safe_email} &nbsp;&bull;&nbsp; <b>Account ID:</b> {_html.escape(student['student_id'])}
+                <div style="font-size: 0.82rem; color: #fef08a;">
+                    <b>Email:</b> {safe_email} &nbsp;&bull;&nbsp; <b>ID:</b> {_html.escape(student['student_id'])} &nbsp;&bull;&nbsp; <b>Streak:</b> 🔥 {summary['streak_days']} Days
                 </div>
             </div>
-            <div style="background: rgba(255,255,255,0.18); border-radius: 20px; padding: 16px 20px; text-align: center; min-width: 195px; border: 2px solid rgba(255,255,255,0.35);">
+            <div style="display:flex; align-items:center; gap:14px; background: rgba(255,255,255,0.16); border-radius: 24px; padding: 14px 20px; border: 2px solid rgba(255,255,255,0.35);">
+                <div style="text-align:center; font-weight:800; font-size:1.35rem; color:#fde047; line-height:1.6;">
+                    అ<br>ఆ
+                </div>
                 {robot_img_html}
-                <div style="font-weight: 800; font-size: 1rem; margin-top: 8px; color: #ffffff;">AksharaMitra Buddy</div>
-                <div style="font-size: 0.86rem; color: #fde047; font-weight: 800;">🔥 {summary['streak_days']} Days Streak &bull; {summary['points']} XP</div>
+                <div style="text-align:center; font-weight:800; font-size:1.35rem; color:#bae6fd; line-height:1.6;">
+                    A<br>B
+                </div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    cta_c1, cta_c2, _ = st.columns([1.3, 1.3, 2.4])
+    with cta_c1:
+        st.markdown('<div class="c1-hero-cta">', unsafe_allow_html=True)
+        if st.button("🚀 Start Today's Adventure", key="c1_hero_adv_btn", use_container_width=True):
+            st.session_state["active_screen"] = "daily_challenges"
+            st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
+    with cta_c2:
+        if st.button("🎙️ AI Reading Checkup", key="c1_hero_read_btn", use_container_width=True):
+            st.session_state["active_screen"] = "reading_assessment"
+            st.rerun()
+
     if is_new_user:
         st.info(
             "Your reading journey starts here! Complete your first reading activity to see your progress and achievements."
         )
 
+    # 5 Chunky Colorful 3D Category Cards (Concept 1 exact layout)
+    st.markdown('<div class="c1-cat-cards"></div>', unsafe_allow_html=True)
+    cat_cols = st.columns(5)
+    cat_cards = [
+        ("అ\nTelugu Letters", "akshara_phonics_lab"),
+        ("🗣️\nPhonics & Sounds", "akshara_phonics_lab"),
+        ("📖\nIllustrated Stories", "stories_world"),
+        ("🎮\nFun Word Games", "learning_games"),
+        ("🎵\nMusic & Rhymes", "music_rhymes"),
+    ]
+    for c_idx, (c_lbl, c_scr) in enumerate(cat_cards):
+        with cat_cols[c_idx]:
+            if st.button(c_lbl, key=f"c1_cat_{c_idx}", use_container_width=True):
+                st.session_state["active_screen"] = c_scr
+                st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # Concept 1 Split Section: Featured Read-Along Stories (Left) + Today's Mission (Right)
+    ext_gam = learn_engine.get_student_extended_gamification(student["student_id"])
+    ai_plan = learn_engine.generate_holistic_ai_recommendations(student["student_id"])
+    wg = ext_gam["weekly_goal"]
+
+    feat_left, feat_right = st.columns([2, 1], gap="large")
+    with feat_left:
+        st.markdown("#### 📖 Featured Read-Along Stories")
+        sc1, sc2 = st.columns(2)
+        with sc1:
+            st.markdown(
+                """
+                <div style="background:white; border-radius:20px; padding:14px; border:2px solid #fbcfe8; box-shadow:0 6px 16px rgba(0,0,0,0.06);">
+                    <div style="background:linear-gradient(135deg,#dcfce7,#bae6fd); border-radius:14px; padding:22px; text-align:center; font-size:3.2rem;">🦁🐁</div>
+                    <h4 style="margin:10px 0 4px 0; color:#0f172a;">Lion &amp; Mouse (సింహం - ఎలుక)</h4>
+                    <div style="font-size:0.82rem; color:#64748b;">Moral Story • Audio + Word Highlight</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("📖 Read Lion & Mouse", key="feat_story_1", use_container_width=True):
+                st.session_state["active_story_id"] = "te_lion_mouse"
+                st.session_state["active_screen"] = "stories_world"
+                st.rerun()
+        with sc2:
+            st.markdown(
+                """
+                <div style="background:white; border-radius:20px; padding:14px; border:2px solid #bae6fd; box-shadow:0 6px 16px rgba(0,0,0,0.06);">
+                    <div style="background:linear-gradient(135deg,#fef9c3,#bae6fd); border-radius:14px; padding:22px; text-align:center; font-size:3.2rem;">🐢🐇</div>
+                    <h4 style="margin:10px 0 4px 0; color:#0f172a;">Wise Tortoise</h4>
+                    <div style="font-size:0.82rem; color:#64748b;">English Folk Tale • Quiz Included</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("📖 Read Wise Tortoise", key="feat_story_2", use_container_width=True):
+                st.session_state["active_story_id"] = "en_wise_tortoise"
+                st.session_state["active_screen"] = "stories_world"
+                st.rerun()
+
+    with feat_right:
+        top_rec = (ai_plan.get("recommendations") or [{}])[0]
+        st.markdown(
+            f"""
+            <div style="background:white; border-radius:22px; overflow:hidden; border:2px solid #93c5fd; box-shadow:0 8px 20px rgba(37,99,235,0.12);">
+                <div style="background:linear-gradient(135deg,#38bdf8,#2563eb); color:white; padding:14px 18px; display:flex; align-items:center; gap:12px;">
+                    <span style="font-size:2.1rem;">🏅</span>
+                    <div>
+                        <div style="font-weight:800; font-size:1.1rem;">Today's Mission</div>
+                        <div style="font-size:0.8rem; color:#fde047;">Weekly Goal: {wg['current']} / {wg['target']} • ⭐ {ext_gam['stars']} Stars</div>
+                    </div>
+                </div>
+                <div style="padding:14px 18px; font-size:0.92rem; color:#1e293b; line-height:1.9;">
+                    <div>✅ <b>Read 1 Illustrated Story</b></div>
+                    <div>✅ <b>Learn 5 Telugu/English Letters</b></div>
+                    <div>🤖 <b>AI Pick:</b> {_html.escape(top_rec.get('title', 'Take Reading Checkup'))}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.progress(min(1.0, wg["current"] / max(1, wg["target"])))
+        if st.button("🎯 Open Daily Challenges", key="feat_open_dc", use_container_width=True):
+            st.session_state["active_screen"] = "daily_challenges"
+            st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("#### Your Reading Overview")
     # 4-Column Highlights (100% real user DB records, starting at 0 for new users)
     c1, c2, c3, c4 = st.columns(4)
