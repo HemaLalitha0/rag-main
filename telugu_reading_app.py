@@ -2686,6 +2686,59 @@ def render_teacher_dashboard():
     # Cross-Module Analytics & Recommended Interventions (Modules 8 & 9)
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("### 🧠 Class Learning Difficulties & AI Intervention Recommendations")
+    st.markdown("---")
+    import akshara_relationships as rel
+    t_uid = active_user["student_id"]
+    with st.expander("🏫 Educator Verification, Class & Student Enrollment (Max 100 Active Students)", expanded=False):
+        if not rel.is_verified_teacher(t_uid):
+            st.warning("Complete Educator Verification to create classes, generate invite codes, and view enrolled student analytics.")
+            vc1, vc2, vc3 = st.columns(3)
+            with vc1:
+                v_sch = st.text_input("School Name:", value="SHR Model School", key="t_verify_sch")
+            with vc2:
+                v_city = st.text_input("City:", value="Hyderabad", key="t_verify_city")
+            with vc3:
+                v_code = st.text_input("Educator Verification Code:", type="password", key="t_verify_code")
+            if st.button("✅ Verify Educator Account", key="btn_verify_teacher"):
+                vr = rel.verify_teacher_account(t_uid, v_sch, city=v_city, educator_code=v_code or "SHR-TEACHER-2026")
+                if vr.get("ok"):
+                    st.success(vr["message"])
+                    st.rerun()
+                else:
+                    st.error(vr["message"])
+        else:
+            t_cnt = rel.get_teacher_active_student_count(t_uid)
+            st.success(f"Verified Educator • Enrolled Active Students: **{t_cnt} / {rel.MAX_TEACHER_ACTIVE_STUDENTS}**")
+            cc1, cc2, cc3 = st.columns(3)
+            with cc1:
+                new_cname = st.text_input("New Class Name:", value="Class 4", key="t_new_cname")
+            with cc2:
+                new_csec = st.text_input("Section:", value="A", key="t_new_csec")
+            with cc3:
+                new_clang = st.selectbox("Primary Language:", ["Telugu", "English"], key="t_new_clang")
+            if st.button("➕ Create Class", key="btn_create_class"):
+                cr = rel.create_teacher_class(t_uid, new_cname, section=new_csec, language=new_clang)
+                if cr.get("ok"):
+                    st.success(f"Created {cr['class_name']} ({cr['section']}) — ID: `{cr['class_id']}`")
+                    st.rerun()
+
+            my_classes = rel.get_teacher_classes(t_uid)
+            if my_classes:
+                sel_cid = st.selectbox("Manage Class:", [c["class_id"] for c in my_classes], format_func=lambda cid: next(f"{c['class_name']} ({c['section']} • {c['language']})" for c in my_classes if c["class_id"] == cid), key="t_mgr_cid")
+                ic1, ic2 = st.columns(2)
+                with ic1:
+                    if st.button("🎟️ Generate Class Invite Code", key="btn_gen_cls_invite"):
+                        inv = rel.create_class_invitation(t_uid, sel_cid)
+                        if inv.get("ok"):
+                            st.info(f"Share Class Code: `{inv['code']}` (Expires in 72h)")
+                with ic2:
+                    req_sid = st.text_input("Invite by Existing Student ID:", placeholder="e.g., USR-00001", key="t_req_sid")
+                    if st.button("📩 Request Student Confirmation", key="btn_req_stu_id") and req_sid.strip():
+                        rr = rel.request_student_enrollment_by_id(t_uid, sel_cid, req_sid.strip())
+                        st.info(rr["message"])
+                scoped = rel.get_authorized_teacher_analytics(t_uid, class_id=sel_cid)
+                st.caption(f"Class Analytics (Strictly Enrolled Students): Enrolled={scoped['enrolled_students']} | Assessed={scoped['assessed_students']} | Avg Accuracy={scoped['avg_accuracy']}% | Music Plays={scoped['music_plays']}")
+
     enh_stats = learn_engine.get_enhanced_teacher_analytics()
     ic1, ic2 = st.columns(2, gap="large")
     with ic1:
@@ -3092,9 +3145,31 @@ def render_parent_dashboard():
     ds.render_module_hero(
         "👪 Parent Progress Portal & Offline Reading Mode (తల్లిదండ్రుల వేదిక)",
         f"Learner: {student['name']} ({student['email'] or student['student_id']}) • {student['grade']}",
-        badge_text="CONCEPT 2 ACADEMY • PARENT PORTAL",
+        badge_text="CONCEPT 1 • PLAYFUL PARENT PORTAL",
         icon="👪",
     )
+
+    import akshara_relationships as rel
+    p_uid = student["student_id"]
+    linked_kids = rel.get_authorized_children_for_parent(p_uid)
+    with st.expander(f"👨‍👩‍👧‍👦 Linked Children ({len(linked_kids)} / {rel.MAX_PARENT_ACTIVE_CHILDREN} Max) & Guardian Verification", expanded=False):
+        lc1, lc2, lc3 = st.columns(3)
+        with lc1:
+            link_sid = st.text_input("Child Student ID:", placeholder="e.g., USR-00001", key="p_link_sid")
+        with lc2:
+            link_code = st.text_input("Guardian Verification Code:", placeholder="e.g., PR-XXXXXX", key="p_link_code")
+        with lc3:
+            link_rel = st.selectbox("Relationship:", ["mother", "father", "guardian"], key="p_link_rel")
+        if st.button("🔗 Link Child Account", key="btn_link_child") and link_sid.strip() and link_code.strip():
+            lres = rel.link_parent_to_child(p_uid, link_sid.strip(), link_code.strip(), relationship_type=link_rel)
+            if lres.get("ok"):
+                st.success(f"Linked child {link_sid.strip()} ({link_rel})!")
+                st.rerun()
+            else:
+                st.error(lres.get("message", "Could not verify guardian code."))
+        if st.button("🔑 Generate Guardian Invite Code for Current Student", key="btn_gen_p_code"):
+            g = rel.generate_parent_link_code(p_uid, actor_user_id=p_uid)
+            st.info(f"Guardian Link Code for `{p_uid}`: `{g['code']}` (Single-use, expires in 72h)")
 
     p1, p2, p3, p4 = st.columns(4)
     with p1:

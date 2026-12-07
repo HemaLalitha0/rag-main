@@ -1919,7 +1919,13 @@ def get_real_teacher_analytics() -> Dict[str, Any]:
     total_assessments = len(rows)
     distinct_students = len({r["student_id"] for r in rows if r.get("student_id")})
     avg_acc = round(sum(float(r.get("accuracy_pct") or 0.0) for r in rows) / total_assessments, 1) if total_assessments else 0.0
-    proficient_cnt = len({r["student_id"] for r in rows if float(r.get("accuracy_pct") or 0.0) >= 75.0})
+    import akshara_relationships as rel
+    proficient_cnt = len({
+        r["student_id"] for r in rows
+        if float(r.get("accuracy_pct") or 0.0) >= rel.get_proficiency_threshold(
+            str(r.get("grade") or "Class 4"), str(r.get("language") or "English")
+        )
+    })
     bench_pct = round((proficient_cnt / distinct_students) * 100.0, 1) if distinct_students else 0.0
 
     te_rows = [r for r in rows if str(r.get("language") or "").lower() == "telugu"]

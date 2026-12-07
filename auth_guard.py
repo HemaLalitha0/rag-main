@@ -509,6 +509,200 @@ def init_auth_tables():
         )
         """
     )
+
+    # ---- PART A: Multi-User Roles, Schools, Classes, Enrollments & Security ----
+    cur.execute("PRAGMA table_info(akshara_teacher_assignments)")
+    assign_cols = {
+        str(r[1] if isinstance(r, (tuple, list)) else r["name"]).lower()
+        for r in cur.fetchall()
+    }
+    for col, col_def in {
+        "class_id": "TEXT DEFAULT ''",
+        "activity_type": "TEXT DEFAULT 'reading'",
+        "class_level": "TEXT DEFAULT ''",
+        "instructions": "TEXT DEFAULT ''",
+        "due_date": "TEXT DEFAULT ''",
+    }.items():
+        if col not in assign_cols:
+            try:
+                cur.execute(f"ALTER TABLE akshara_teacher_assignments ADD COLUMN {col} {col_def}")
+            except Exception:
+                pass
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_user_roles (
+            user_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            status TEXT DEFAULT 'active',
+            verified INTEGER DEFAULT 0,
+            verified_by TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT (datetime('now')),
+            PRIMARY KEY (user_id, role)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_schools (
+            school_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            board TEXT DEFAULT 'NCERT',
+            city TEXT DEFAULT '',
+            admin_user_id TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_classes (
+            class_id TEXT PRIMARY KEY,
+            school_id TEXT DEFAULT '',
+            teacher_user_id TEXT NOT NULL,
+            class_name TEXT NOT NULL,
+            section TEXT DEFAULT 'A',
+            language TEXT DEFAULT 'Telugu',
+            academic_year TEXT DEFAULT '2025-26',
+            status TEXT DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_enrollments (
+            enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            class_id TEXT NOT NULL,
+            teacher_user_id TEXT NOT NULL,
+            student_id TEXT NOT NULL,
+            status TEXT DEFAULT 'active',
+            invited_by TEXT DEFAULT '',
+            verified_at TIMESTAMP DEFAULT (datetime('now')),
+            revoked_at TIMESTAMP,
+            UNIQUE(class_id, student_id)
+        )
+        """
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_enroll_teacher_status ON akshara_enrollments(teacher_user_id, status)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_enroll_student_status ON akshara_enrollments(student_id, status)")
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_parent_student_links (
+            link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            parent_user_id TEXT NOT NULL,
+            student_id TEXT NOT NULL,
+            relationship_type TEXT DEFAULT 'guardian',
+            status TEXT DEFAULT 'active',
+            verified_by TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT (datetime('now')),
+            revoked_at TIMESTAMP,
+            UNIQUE(parent_user_id, student_id)
+        )
+        """
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_parent_links_parent ON akshara_parent_student_links(parent_user_id, status)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_parent_links_student ON akshara_parent_student_links(student_id, status)")
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_invitations (
+            invitation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE NOT NULL,
+            token TEXT UNIQUE NOT NULL,
+            invite_type TEXT NOT NULL,
+            class_id TEXT DEFAULT '',
+            teacher_user_id TEXT DEFAULT '',
+            parent_user_id TEXT DEFAULT '',
+            target_student_id TEXT DEFAULT '',
+            status TEXT DEFAULT 'pending',
+            expires_at INTEGER NOT NULL,
+            used_by TEXT DEFAULT '',
+            used_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_assignment_completions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assignment_id INTEGER NOT NULL,
+            student_id TEXT NOT NULL,
+            status TEXT DEFAULT 'assigned',
+            score_pct REAL DEFAULT 0.0,
+            started_at TIMESTAMP,
+            completed_at TIMESTAMP,
+            UNIQUE(assignment_id, student_id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_relationship_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_user_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            target_type TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            details_json TEXT DEFAULT '{}',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_rate_limits (
+            subject_key TEXT PRIMARY KEY,
+            failed_attempts INTEGER DEFAULT 0,
+            locked_until INTEGER DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+
+    # ---- PART B: Music & Rhymes Separate Favourites, Playback & Idempotent XP ----
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_music_favourites (
+            student_id TEXT NOT NULL,
+            song_id TEXT NOT NULL,
+            is_favourite INTEGER DEFAULT 1,
+            updated_at TIMESTAMP DEFAULT (datetime('now')),
+            PRIMARY KEY (student_id, song_id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_music_playback_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            song_id TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            duration_sec REAL DEFAULT 0.0,
+            audio_mode TEXT DEFAULT 'instrumental_synthesized',
+            played_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_music_play_student ON akshara_music_playback_history(student_id, played_at)")
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_music_activity_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            song_id TEXT NOT NULL,
+            activity_type TEXT NOT NULL,
+            idempotency_key TEXT UNIQUE NOT NULL,
+            score_pct REAL DEFAULT 0.0,
+            completed INTEGER DEFAULT 0,
+            xp_awarded INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS mockmate_interview_history (

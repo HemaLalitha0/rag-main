@@ -30,6 +30,8 @@ services:
       - ./akshara_curriculum_data.py:/app/akshara_curriculum_data.py:ro
       - ./akshara_curriculum_library.py:/app/akshara_curriculum_library.py:ro
       - ./akshara_adaptive_engine.py:/app/akshara_adaptive_engine.py:ro
+      - ./akshara_relationships.py:/app/akshara_relationships.py:ro
+      - ./akshara_music_engine.py:/app/akshara_music_engine.py:ro
       - ./akshara_design_system.py:/app/akshara_design_system.py:ro
       - ./akshara_learning_engine.py:/app/akshara_learning_engine.py:ro
       - ./akshara_ui_components.py:/app/akshara_ui_components.py:ro

@@ -1057,25 +1057,9 @@ def generate_math_challenge() -> Dict[str, Any]:
 
 
 def set_parent_pin(student_id: str, new_pin: str) -> bool:
-    """Configure a 4-digit parent/teacher PIN in SQLite."""
-    init_auth_tables()
-    clean = str(new_pin or "").strip()
-    if len(clean) < 4 or not clean.isdigit():
-        return False
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute(
-        """
-        INSERT INTO akshara_robot_customization (student_id, parent_pin_hash)
-        VALUES (?, ?)
-        ON CONFLICT(student_id)
-        DO UPDATE SET parent_pin_hash = excluded.parent_pin_hash, updated_at = datetime('now')
-        """,
-        (student_id, _hash_pin(clean)),
-    )
-    conn.commit()
-    conn.close()
-    return True
+    """Configure a 4-digit parent/teacher PIN using PBKDF2-HMAC-SHA256 with random per-user salt."""
+    import akshara_relationships as rel
+    return rel.set_secure_parent_pin(student_id, new_pin, actor_user_id=student_id)
 
 
 def has_custom_parent_pin(student_id: str) -> bool:
@@ -1096,15 +1080,14 @@ def verify_adult_access(
     math_expected: Optional[int] = None,
     pin_attempt: Optional[str] = None,
 ) -> bool:
-    """Backend validation for adult gate: verifies configured PIN or math challenge."""
+    """Rate-limited backend validation for adult gate: verifies PBKDF2 PIN or math challenge."""
     if pin_attempt and student_id:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute("SELECT parent_pin_hash FROM akshara_robot_customization WHERE student_id = ?", (student_id,))
-        row = cur.fetchone()
-        conn.close()
-        if row and row["parent_pin_hash"] and row["parent_pin_hash"] == _hash_pin(pin_attempt):
+        import akshara_relationships as rel
+        res = rel.verify_secure_parent_pin(student_id, pin_attempt)
+        if res.get("ok"):
             return True
+        if res.get("locked"):
+            return False
     if math_answer is not None and math_expected is not None:
         try:
             return int(str(math_answer).strip()) == int(math_expected)

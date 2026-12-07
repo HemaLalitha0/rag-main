@@ -392,164 +392,288 @@ def render_phonics_blending_and_quiz(student: Dict[str, Any]) -> None:
 # ============================================================================
 
 def render_music_rhymes_studio(student: Dict[str, Any]) -> None:
-    """Render Module 4: Music, Rhymes & Audio Learning with Web Audio melody & karaoke lyrics."""
+    """
+    Render Part B: Complete Concept 1 Interactive Music & Rhymes Studio:
+    - Exact preserved Chirag Voicebox ID (c7112026-b84e-4e89-a29d-chiragvoice01) for spoken intros
+    - Explicit distinction between Spoken Intro (Chirag), Instrumental Harmonic Synth, and Sung Audio
+    - 14 Discovery Shelves + Age- & Proficiency-Based Song Recommendations
+    - Timing-synchronized player (start_ms/end_ms) resilient to Pause, Resume, Speed & Loop
+    - Separate Favourite state vs Playback History
+    - 7 Interactive Musical Learning Activities with transactional, idempotent XP
+    """
+    import akshara_music_engine as music_eng
+
+    sid = str(student.get("student_id") or "")
+    cls_lvl = str(st.session_state.get("selected_grade") or student.get("grade") or "Class 4")
+
     ds.render_module_hero(
-        "🎵 Music, Rhymes & Audio Learning Studio (పాటలు & పద్యాలు)",
-        "Sing along with Telugu & English Alphabet Songs, Phonics Chants, Educational Rhymes, and Vocabulary Melodies!",
-        badge_text="CONCEPT 2 ACADEMY • MUSIC STUDIO",
+        "🎵 Music, Rhymes & Interactive Singing Studio (పాటలు & పద్యాలు)",
+        "Learn Telugu, English & Bilingual Rhymes through Timing-Synced Melodies, Chirag Spoken Guides & 7 Musical Games!",
+        badge_text="CONCEPT 1 • PLAYFUL MUSIC STUDIO",
         icon="🎶",
     )
     render_voice_badge("music_rhymes")
 
-    f1, f2 = st.columns(2)
-    with f1:
-        m_lang = st.selectbox("Filter Language:", ["All", "Telugu", "English"], key="music_lang_f")
-    with f2:
-        m_cat = st.selectbox("Filter Category:", ["All", "Alphabet Song", "Phonics Song", "Educational Rhyme", "Vocabulary Song"], key="music_cat_f")
+    # Personalized Recommendation Strip (Age + Proficiency aware)
+    rec_songs = music_eng.get_recommended_songs_for_student(sid, class_level=cls_lvl, language="All")
+    if rec_songs:
+        st.caption(f"🎯 Recommended for **{cls_lvl}**: {rec_songs[0]['title']} ({rec_songs[0]['age_band']})")
 
-    songs = curr_data.MUSIC_RHYMES_CATALOG
+    # 14 Discovery Shelves & Language Filter
+    f1, f2, f3 = st.columns([1.4, 1.0, 1.2])
+    with f1:
+        sel_shelf = st.selectbox("🎼 Discovery Shelf:", music_eng.MUSIC_DISCOVERY_SHELVES, key="music_shelf_f")
+    with f2:
+        m_lang = st.selectbox("🌐 Language:", ["All", "Telugu", "English"], key="music_lang_f")
+    with f3:
+        m_cat = st.selectbox(
+            "🏷️ Category:",
+            ["All", "Alphabet Song", "Phonics Song", "Educational Rhyme", "Vocabulary Song", "Numbers and Counting", "Animals and Nature", "Educational Story Songs"],
+            key="music_cat_f",
+        )
+
+    fav_ids = music_eng.get_favourite_song_ids(sid)
+    recent_ids = music_eng.get_recently_played_song_ids(sid)
+
+    raw_songs = [music_eng.get_song_with_timing(s) for s in curr_data.MUSIC_RHYMES_CATALOG]
+    songs = list(raw_songs)
+    if sel_shelf == "Favourites":
+        songs = [s for s in songs if s["id"] in fav_ids]
+    elif sel_shelf == "Recently Played":
+        songs = [s for s in songs if s["id"] in recent_ids]
+    elif sel_shelf == "Telugu Rhymes":
+        songs = [s for s in songs if s["language"] == "Telugu"]
+    elif sel_shelf == "English Rhymes":
+        songs = [s for s in songs if s["language"] == "English"]
+    elif sel_shelf != "Featured":
+        shelf_filtered = [s for s in songs if sel_shelf in s.get("shelf_tags", []) or sel_shelf == s.get("category")]
+        if shelf_filtered:
+            songs = shelf_filtered
+
     if m_lang != "All":
         songs = [s for s in songs if s["language"] == m_lang]
     if m_cat != "All":
         songs = [s for s in songs if s["category"] == m_cat]
 
     if not songs:
-        st.info("No songs match the selected filter.")
+        ds.render_branded_empty_state(
+            "No Songs in This Shelf Yet",
+            "Try switching the Discovery Shelf to 'Featured' or Favourite a song first!",
+        )
         return
 
+    # Song Selector + Previous/Next Navigation + Separate Favourite Toggle
+    song_ids = [s["id"] for s in songs]
+    cur_idx = int(st.session_state.get("music_song_idx", 0)) % len(song_ids)
     song_titles = {s["id"]: f"🎶 {s['title']} ({s['age_band']})" for s in songs}
-    sel_sid = st.selectbox("Select a Song or Rhyme:", list(song_titles.keys()), format_func=lambda x: song_titles[x], key="music_song_sel")
+    sel_sid = st.selectbox("Select Song / Rhyme:", song_ids, index=cur_idx, format_func=lambda x: song_titles[x], key="music_song_sel")
     song = next(s for s in songs if s["id"] == sel_sid)
+    is_fav = song["id"] in fav_ids
 
-    tts_lang = "te-IN" if song["language"] == "Telugu" else "en-IN"
+    nav1, nav2, nav3, nav4 = st.columns([1, 1, 1.3, 1.4])
+    with nav1:
+        if st.button("⏮️ Previous", key="music_prev_btn", use_container_width=True):
+            st.session_state["music_song_idx"] = (song_ids.index(song["id"]) - 1) % len(song_ids)
+            st.rerun()
+    with nav2:
+        if st.button("⏭️ Next", key="music_next_btn", use_container_width=True):
+            st.session_state["music_song_idx"] = (song_ids.index(song["id"]) + 1) % len(song_ids)
+            st.rerun()
+    with nav3:
+        fav_lbl = "💔 Unfavourite" if is_fav else "❤️ Add Favourite"
+        if st.button(fav_lbl, key="music_fav_btn", use_container_width=True):
+            music_eng.toggle_favourite_song(sid, song["id"])
+            st.rerun()
+    with nav4:
+        if st.button("🎙️ Chirag Spoken Intro", key="music_chirag_intro_btn", use_container_width=True):
+            intro_res = music_eng.get_chirag_spoken_intro(song)
+            if intro_res.get("wav_bytes"):
+                st.audio(intro_res["wav_bytes"], format="audio/wav")
+            else:
+                st.info(f"🎙️ **Chirag Spoken Guide (`{intro_res['voice_id']}`):** {intro_res['message']}")
+
+    st.caption(
+        f"**Learning Objective:** {song['learning_objective']}  •  "
+        f"**Audio Mode:** `Instrumental Harmonic Synthesizer` (Spoken intro by Chirag — never misrepresented as sung audio)"
+    )
+
     lyrics_json = json.dumps(song["lyrics"], ensure_ascii=False)
     melody_json = json.dumps(song["melody_hz"])
+    total_ms = max(4000, int(song["total_duration_ms"]))
 
+    # Timing-Synced Player (resilient to Pause, Resume, Speed & Loop via real elapsed media clock)
     player_html = f"""
-    <div style="font-family:'Plus Jakarta Sans','Noto Sans Telugu',sans-serif; background:linear-gradient(135deg,#fffbeb,#fdf2f8); border:2px solid #f472b6; border-radius:16px; padding:18px 22px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+    <div style="font-family:'Nunito','Noto Sans Telugu',sans-serif; background:linear-gradient(135deg,#e0f7ff,#ffffff,#fefce8); border:2.5px solid #0099e5; border-radius:20px; padding:18px 22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
-          <span style="background:#fce7f3; color:#be185d; padding:4px 10px; border-radius:999px; font-size:0.78rem; font-weight:700;">{song['category']} • {song['age_band']}</span>
-          <h3 style="margin:6px 0 0 0; color:#831843;">{_html.escape(song['title'])}</h3>
+          <span style="background:#ffd43b; color:#0f172a; padding:4px 12px; border-radius:999px; font-size:0.78rem; font-weight:800;">{_html.escape(song['category'])} • {_html.escape(song['age_band'])}</span>
+          <h3 style="margin:6px 0 0 0; color:#0099e5;">{_html.escape(song['title'])}</h3>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button onclick="playSong(0.95)" style="background:#db2777; color:white; border:none; border-radius:10px; padding:9px 16px; font-weight:700; cursor:pointer;">▶️ Sing & Play Melody</button>
-          <button onclick="playSong(0.7)" style="background:#7c3aed; color:white; border:none; border-radius:10px; padding:9px 16px; font-weight:700; cursor:pointer;">🐢 Slow Repeat Mode</button>
-          <button onclick="stopSong()" style="background:#475569; color:white; border:none; border-radius:10px; padding:9px 16px; font-weight:700; cursor:pointer;">⏹ Stop</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <button onclick="playOrResume()" style="background:#0099e5; color:white; border:none; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer;">▶️ Play / Resume</button>
+          <button onclick="pauseSong()" style="background:#ff6b6b; color:white; border:none; border-radius:999px; padding:8px 14px; font-weight:800; cursor:pointer;">⏸ Pause</button>
+          <button onclick="stopSong()" style="background:#475569; color:white; border:none; border-radius:999px; padding:8px 14px; font-weight:800; cursor:pointer;">⏹ Stop</button>
+          <label style="font-size:0.8rem; font-weight:700; color:#0f172a;"><input type="checkbox" id="loopChk"> Loop</label>
+          <select id="speedSel" onchange="changeSpeed()" style="border-radius:8px; padding:4px; font-weight:700;">
+            <option value="0.75">0.75x Slow</option>
+            <option value="1.0" selected>1.0x Normal</option>
+            <option value="1.25">1.25x Fast</option>
+          </select>
+          <input type="range" id="volRange" min="0.02" max="0.25" step="0.01" value="0.10" title="Volume" style="width:72px;">
         </div>
       </div>
-      <div id="lyrics-box"></div>
+      <div style="background:#e2e8f0; border-radius:999px; height:8px; margin-bottom:12px; overflow:hidden;">
+        <div id="prog-bar" style="background:linear-gradient(90deg,#0099e5,#20c997); height:100%; width:0%; transition:width 0.1s;"></div>
+      </div>
+      <div id="lyrics-box" style="max-height:220px; overflow-y:auto; padding-right:6px;"></div>
     </div>
     <script>
       const LYRICS = {lyrics_json};
       const MELODY = {melody_json};
-      const LANG = "{tts_lang}";
+      const TOTAL_MS = {total_ms};
       const box = document.getElementById("lyrics-box");
+      const progBar = document.getElementById("prog-bar");
       let audioCtx = null;
-      let melodyTimer = null;
+      let timer = null;
       let playing = false;
+      let mediaMs = 0;
+      let lastTick = 0;
+      let speed = 1.0;
+      let lastNoteIdx = -1;
+
+      function changeSpeed() {{
+        speed = parseFloat(document.getElementById("speedSel").value || "1.0");
+      }}
 
       function renderLyrics(activeIdx) {{
         box.innerHTML = "";
         LYRICS.forEach((item, idx) => {{
           const isAct = idx === activeIdx;
           const div = document.createElement("div");
+          div.id = "lyric-line-" + idx;
           div.style.cssText = isAct
-            ? "background:#fef08a; border-left:5px solid #db2777; padding:10px 14px; border-radius:10px; margin-bottom:8px; cursor:pointer; transform:scale(1.01); transition:all 0.2s;"
-            : "background:#ffffff; border-left:4px solid #e2e8f0; padding:10px 14px; border-radius:10px; margin-bottom:8px; cursor:pointer; transition:all 0.2s;";
-          div.innerHTML = `
-            <div style="font-size:1.15rem; font-weight:700; color:#1e293b;">${{item.line}}</div>
-            <div style="font-size:0.84rem; color:#64748b; margin-top:2px;">${{item.sub}}</div>
-          `;
-          div.onclick = () => speakLine(idx, 0.85);
+            ? "background:#ffd43b; border-left:6px solid #0099e5; padding:10px 14px; border-radius:12px; margin-bottom:8px; cursor:pointer;"
+            : "background:#ffffff; border-left:4px solid #bae6fd; padding:10px 14px; border-radius:12px; margin-bottom:8px; cursor:pointer;";
+          div.innerHTML = `<div style="font-size:1.12rem; font-weight:800; color:#0f172a;">${{item.line}}</div><div style="font-size:0.84rem; color:#475569;">${{item.sub}} <span style="font-size:0.74rem; color:#0099e5;">[${{(item.start_ms/1000).toFixed(1)}}s]</span></div>`;
+          div.onclick = () => {{ mediaMs = item.start_ms; playOrResume(); }};
           box.appendChild(div);
         }});
+        if (activeIdx >= 0) {{
+          const el = document.getElementById("lyric-line-" + activeIdx);
+          if (el) el.scrollIntoView({{ behavior: "smooth", block: "nearest" }});
+        }}
       }}
       renderLyrics(-1);
 
-      function playNote(freq) {{
+      function playHarmonicNote(freq) {{
         try {{
           if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = "triangle";
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start();
-          osc.stop(audioCtx.currentTime + 0.36);
+          const vol = parseFloat(document.getElementById("volRange").value || "0.10");
+          [1, 1.5].forEach((mult, idx) => {{
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = idx === 0 ? "triangle" : "sine";
+            osc.frequency.value = freq * mult;
+            gain.gain.setValueAtTime(idx === 0 ? vol : vol * 0.35, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.42);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.44);
+          }});
         }} catch(e) {{}}
       }}
 
-      function stopSong() {{
+      function pauseSong() {{
         playing = false;
-        if (melodyTimer) clearInterval(melodyTimer);
-        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        if (timer) {{ clearInterval(timer); timer = null; }}
+      }}
+
+      function stopSong() {{
+        pauseSong();
+        mediaMs = 0;
+        lastNoteIdx = -1;
+        progBar.style.width = "0%";
         renderLyrics(-1);
       }}
 
-      function speakLine(idx, rate) {{
-        stopSong();
-        renderLyrics(idx);
-        playNote(MELODY[idx % MELODY.length]);
-        if (window.speechSynthesis) {{
-          const u = new SpeechSynthesisUtterance(LYRICS[idx].line);
-          u.lang = LANG;
-          u.rate = rate;
-          u.onend = () => renderLyrics(-1);
-          window.speechSynthesis.speak(u);
-        }}
-      }}
-
-      function playSong(rate) {{
-        stopSong();
+      function playOrResume() {{
+        if (playing) return;
         playing = true;
-        let noteIdx = 0;
-        melodyTimer = setInterval(() => {{
+        lastTick = performance.now();
+        timer = setInterval(() => {{
           if (!playing) return;
-          playNote(MELODY[noteIdx % MELODY.length]);
-          noteIdx++;
-        }}, 550);
-
-        let i = 0;
-        function nextLine() {{
-          if (!playing || i >= LYRICS.length) {{
-            stopSong();
-            return;
+          const now = performance.now();
+          mediaMs += (now - lastTick) * speed;
+          lastTick = now;
+          if (mediaMs >= TOTAL_MS) {{
+            if (document.getElementById("loopChk").checked) {{
+              mediaMs = mediaMs % TOTAL_MS;
+            }} else {{
+              stopSong();
+              return;
+            }}
           }}
-          renderLyrics(i);
-          if (window.speechSynthesis) {{
-            const u = new SpeechSynthesisUtterance(LYRICS[i].line);
-            u.lang = LANG;
-            u.rate = rate;
-            u.onend = () => {{ i++; setTimeout(nextLine, 300); }};
-            window.speechSynthesis.speak(u);
-          }} else {{
-            i++;
-            setTimeout(nextLine, 2600);
+          progBar.style.width = Math.min(100, (mediaMs / TOTAL_MS) * 100) + "%";
+          const noteIdx = Math.floor(mediaMs / 550);
+          if (noteIdx !== lastNoteIdx) {{
+            lastNoteIdx = noteIdx;
+            playHarmonicNote(MELODY[noteIdx % MELODY.length]);
           }}
-        }}
-        nextLine();
+          const active = LYRICS.findIndex(l => mediaMs >= l.start_ms && mediaMs < l.end_ms);
+          renderLyrics(active);
+        }}, 120);
       }}
     </script>
     """
     components.html(player_html, height=400, scrolling=True)
 
-    if st.button("🌟 I Sang Along! Complete Audio Practice", key="btn_complete_music", type="primary"):
-        res = learn_engine.record_learning_activity(
-            student_id=student["student_id"],
-            module_name="Music",
-            activity_type=song["title"],
-            language=song["language"],
-            difficulty="Beginner",
-            score_pct=100.0,
-            student_name=student["name"],
-            grade=student["grade"],
-            user_email=student["email"],
-        )
-        _celebrate_reward(res, "Music & Rhyme Practice")
+    pb_c1, pb_c2 = st.columns(2)
+    with pb_c1:
+        if st.button("▶️ Log Song Started", key="btn_music_started", use_container_width=True):
+            music_eng.record_playback_event(sid, song["id"], event_type="started", duration_sec=total_ms / 1000.0)
+            st.toast("Song playback logged to Recently Played!")
+    with pb_c2:
+        if st.button("🌟 I Sang Along! Complete Audio Practice", key="btn_complete_music", type="primary", use_container_width=True):
+            music_eng.record_playback_event(sid, song["id"], event_type="completed", duration_sec=total_ms / 1000.0)
+            res = learn_engine.record_learning_activity(
+                student_id=sid,
+                module_name="Music",
+                activity_type=song["title"],
+                language=song["language"],
+                difficulty="Beginner",
+                score_pct=100.0,
+                student_name=student["name"],
+                grade=cls_lvl,
+                user_email=student.get("email", ""),
+            )
+            _celebrate_reward(res, "Music & Rhyme Practice")
+
+    # All 7 Musical Learning Activities (with Idempotent Transactional XP)
+    st.markdown("### 🎹 7 Interactive Musical Learning Activities")
+    act_choice = st.selectbox("Choose Musical Activity:", music_eng.SEVEN_MUSICAL_ACTIVITIES, key="music_7_act_sel")
+    first_line = song["lyrics"][0]["line"]
+    words = [w for w in first_line.replace("—", " ").split() if len(w) >= 2]
+    target_w = words[-1] if words else "Music"
+
+    if act_choice in ("Listen and Choose", "Complete the Lyrics", "Match the Sound", "Rhythm and Listening Challenge"):
+        opts = [target_w, "Cloud", "Train", "Table"]
+        pick = st.radio(f"**{act_choice}:** Which word belongs to '{song['title']}'?", opts, horizontal=True, key="music_act_q")
+        if st.button("✅ Submit Musical Activity", key="music_act_submit"):
+            score = 100.0 if pick == target_w else 40.0
+            xp_res = music_eng.record_music_activity_completion(sid, song["id"], act_choice, score_pct=score, completed=(score >= 60.0))
+            if xp_res.get("duplicate_prevented"):
+                st.info("Already completed today — great practice review! (Duplicate XP prevented)")
+            elif score >= 60.0:
+                st.success(f"🌟 Well done! +{xp_res['xp_awarded']} XP earned for {act_choice}!")
+            else:
+                st.info("Good try! Listen to the first lyric line again and retry.")
+    else:
+        st.info(f"🎙️ **{act_choice}**: Practice `{first_line}` clearly with the player above, then mark complete below.")
+        if st.button(f"✅ Complete {act_choice}", key="music_act_perf_submit"):
+            xp_res = music_eng.record_music_activity_completion(sid, song["id"], act_choice, score_pct=90.0, completed=True)
+            if xp_res.get("duplicate_prevented"):
+                st.info("Already completed today — keep practicing! (Duplicate XP prevented)")
+            else:
+                st.success(f"🌟 Awesome! +{xp_res['xp_awarded']} XP earned for {act_choice}!")
 
 
 # ============================================================================
