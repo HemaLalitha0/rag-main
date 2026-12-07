@@ -43,11 +43,19 @@ def get_module_svg_badge(kind: str) -> str:
     return badges.get(kind, badges["reading"])
 
 
-def render_module_hero(title: str, subtitle: str, badge_text: str = "AKSHARAMITRA LEARNING UNIVERSE", icon: str = "✨") -> None:
-    """Render a unified Concept 1 Berry-Blue-to-Mint playful gradient header across every module."""
+def render_module_hero(title: str, subtitle: str, badge_text: str = "AKSHARAMITRA LEARNING UNIVERSE", icon: str = "✨", theme: str = "sky") -> None:
+    """Render a unified Concept 1 colorful gradient header across every module."""
+    grads = {
+        "sky": "linear-gradient(135deg, #0099e5 0%, #00a8e8 58%, #20c997 100%)",
+        "coral": "linear-gradient(135deg, #ff6b6b 0%, #fb923c 55%, #ffd43b 100%)",
+        "mint": "linear-gradient(135deg, #20c997 0%, #00a8e8 60%, #0099e5 100%)",
+        "ocean": "linear-gradient(135deg, #0284c7 0%, #0099e5 55%, #38bdf8 100%)",
+        "gold": "linear-gradient(135deg, #f59e0b 0%, #ff6b6b 65%, #0099e5 100%)",
+    }
+    bg_grad = grads.get(theme, grads["sky"])
     st.markdown(
         f"""
-        <div style="background: linear-gradient(135deg, #0099e5 0%, #00a8e8 58%, #20c997 100%); color: #ffffff; border-radius: 24px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 10px 26px rgba(0, 153, 229, 0.22); border-bottom: 4px solid #ffd43b;">
+        <div style="background: {bg_grad}; color: #ffffff; border-radius: 24px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 10px 26px rgba(0, 153, 229, 0.22); border-bottom: 4px solid #ffd43b;">
             <span style="background: #ffd43b; color: #0f172a; padding: 4px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; letter-spacing: 0.04em;">
                 {icon} {_html.escape(badge_text)}
             </span>
