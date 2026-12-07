@@ -318,6 +318,76 @@ def init_auth_tables():
     )
     cur.execute(
         """
+        CREATE TABLE IF NOT EXISTS akshara_story_progress (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            story_id TEXT NOT NULL,
+            current_page INTEGER DEFAULT 1,
+            total_pages INTEGER DEFAULT 1,
+            completed INTEGER DEFAULT 0,
+            quiz_score_pct REAL DEFAULT 0.0,
+            updated_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, story_id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_tracing_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            letter TEXT NOT NULL,
+            language TEXT DEFAULT 'Telugu',
+            accuracy_pct REAL DEFAULT 0.0,
+            stroke_count INTEGER DEFAULT 0,
+            feedback TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_reward_inventory (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            item_id TEXT NOT NULL,
+            item_name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            cost_stars INTEGER NOT NULL,
+            purchased_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, item_id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_robot_customization (
+            student_id TEXT PRIMARY KEY,
+            equipped_outfit TEXT DEFAULT 'default',
+            equipped_theme TEXT DEFAULT 'sunshine',
+            equipped_sticker TEXT DEFAULT 'none',
+            spent_stars INTEGER DEFAULT 0,
+            parent_pin_hash TEXT DEFAULT '',
+            updated_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_roadmap_progress (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            stage_num INTEGER NOT NULL,
+            unlocked INTEGER DEFAULT 0,
+            completed INTEGER DEFAULT 0,
+            mastery_pct REAL DEFAULT 0.0,
+            updated_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, stage_num)
+        )
+        """
+    )
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS mockmate_interview_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_email TEXT NOT NULL,

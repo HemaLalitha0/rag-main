@@ -668,3 +668,577 @@ def get_enhanced_teacher_analytics() -> Dict[str, Any]:
         "interventions": interventions[:10],
     }
 
+
+
+# ============================================================================
+# 5. PRIORITY 1 — MULTI-PAGE PICTURE BOOK PROGRESS
+# ============================================================================
+
+def save_story_page_progress(
+    student_id: str,
+    story_id: str,
+    current_page: int,
+    total_pages: int,
+    completed: bool = False,
+    quiz_score_pct: float = 0.0,
+) -> None:
+    """Persist page-by-page picture book progress in SQLite without duplicates."""
+    init_auth_tables()
+    if not student_id or not story_id:
+        return
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO akshara_story_progress (student_id, story_id, current_page, total_pages, completed, quiz_score_pct)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(student_id, story_id)
+        DO UPDATE SET
+            current_page = MAX(current_page, excluded.current_page),
+            total_pages = excluded.total_pages,
+            completed = MAX(completed, excluded.completed),
+            quiz_score_pct = MAX(quiz_score_pct, excluded.quiz_score_pct),
+            updated_at = datetime('now')
+        """,
+        (student_id, story_id, int(current_page), int(total_pages), 1 if completed else 0, float(quiz_score_pct)),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_story_progress(student_id: str, story_id: str) -> Dict[str, Any]:
+    """Retrieve persisted reading progress for a picture book."""
+    init_auth_tables()
+    if not student_id or not story_id:
+        return {"current_page": 1, "completed": False, "quiz_score_pct": 0.0}
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT current_page, total_pages, completed, quiz_score_pct FROM akshara_story_progress WHERE student_id = ? AND story_id = ?",
+        (student_id, story_id),
+    )
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return {"current_page": 1, "completed": False, "quiz_score_pct": 0.0}
+    return {
+        "current_page": int(row["current_page"] or 1),
+        "total_pages": int(row["total_pages"] or 1),
+        "completed": bool(row["completed"]),
+        "quiz_score_pct": float(row["quiz_score_pct"] or 0.0),
+    }
+
+
+# ============================================================================
+# 6. PRIORITY 2 — INTELLIGENT LETTER TRACING SCORING
+# ============================================================================
+
+def evaluate_tracing_strokes(
+    letter: str,
+    strokes: List[List[Dict[str, float]]],
+    canvas_w: float = 520.0,
+    canvas_h: float = 190.0,
+) -> Dict[str, Any]:
+    """
+    Evaluate HTML5 canvas letter tracing strokes using real geometric metrics:
+    - Stroke count & total path length
+    - Centering within the letter target box
+    - Bounding-box aspect coverage
+    """
+    if not strokes or not any(len(s) >= 2 for s in strokes):
+        return {
+            "accuracy_pct": 0.0,
+            "stroke_count": len(strokes or []),
+            "passed": False,
+            "feedback": "Please trace along the letter guide before checking.",
+        }
+
+    all_pts = [pt for stroke in strokes for pt in stroke if "x" in pt and "y" in pt]
+    if len(all_pts) < 3:
+        return {
+            "accuracy_pct": 15.0,
+            "stroke_count": len(strokes),
+            "passed": False,
+            "feedback": "Tracing is too short. Follow the full shape of the letter!",
+        }
+
+    total_len = 0.0
+    for stroke in strokes:
+        for i in range(1, len(stroke)):
+            dx = float(stroke[i]["x"]) - float(stroke[i - 1]["x"])
+            dy = float(stroke[i]["y"]) - float(stroke[i - 1]["y"])
+            total_len += (dx * dx + dy * dy) ** 0.5
+
+    if total_len < 45.0:
+        return {
+            "accuracy_pct": 22.0,
+            "stroke_count": len(strokes),
+            "passed": False,
+            "feedback": "Draw a larger, complete letter covering the guide!",
+        }
+
+    xs = [float(p["x"]) for p in all_pts]
+    ys = [float(p["y"]) for p in all_pts]
+    cx = (min(xs) + max(xs)) / 2.0
+    cy = (min(ys) + max(ys)) / 2.0
+    target_cx, target_cy = canvas_w / 2.0, canvas_h / 2.0
+
+    # Centering score (max 40 pts): closer to canvas center = higher score
+    dist_norm = (((cx - target_cx) / (canvas_w * 0.5)) ** 2 + ((cy - target_cy) / (canvas_h * 0.5)) ** 2) ** 0.5
+    center_score = max(0.0, 40.0 * (1.0 - min(1.0, dist_norm)))
+
+    # Size & coverage score (max 40 pts): ideal height ~40%-85% of canvas_h, width ~12%-55% of canvas_w
+    span_h = (max(ys) - min(ys)) / max(1.0, canvas_h)
+    span_w = (max(xs) - min(xs)) / max(1.0, canvas_w)
+    h_score = 22.0 if 0.30 <= span_h <= 0.90 else max(4.0, 22.0 * (1.0 - abs(span_h - 0.55)))
+    w_score = 18.0 if 0.08 <= span_w <= 0.65 else max(4.0, 18.0 * (1.0 - abs(span_w - 0.25)))
+
+    # Smoothness / length score (max 20 pts)
+    len_score = min(20.0, (total_len / 180.0) * 20.0)
+    accuracy = round(min(98.0, max(10.0, center_score + h_score + w_score + len_score)), 1)
+    passed = accuracy >= 65.0
+
+    if accuracy >= 85.0:
+        fb = f"🌟 Great tracing of '{letter}'! Well centered and smooth strokes."
+    elif passed:
+        fb = f"👍 Good attempt on '{letter}' ({accuracy}%)! Try keeping strokes steady along the guide."
+    else:
+        fb = f"🔄 Keep practicing '{letter}' ({accuracy}%). Center your strokes over the dotted letter."
+
+    return {
+        "accuracy_pct": accuracy,
+        "stroke_count": len(strokes),
+        "passed": passed,
+        "feedback": fb,
+    }
+
+
+def save_tracing_attempt(
+    student_id: str,
+    letter: str,
+    language: str,
+    strokes: List[List[Dict[str, float]]],
+    student_name: str = "",
+    grade: str = "Class 4",
+    user_email: str = "",
+) -> Dict[str, Any]:
+    """Evaluate and persist a letter tracing attempt to SQLite."""
+    init_auth_tables()
+    eval_res = evaluate_tracing_strokes(letter, strokes)
+    if student_id:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO akshara_tracing_attempts (student_id, letter, language, accuracy_pct, stroke_count, feedback)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (student_id, letter, language, eval_res["accuracy_pct"], eval_res["stroke_count"], eval_res["feedback"]),
+        )
+        conn.commit()
+        conn.close()
+        if eval_res["passed"]:
+            act_res = record_learning_activity(
+                student_id=student_id,
+                module_name="Aksharamala",
+                activity_type=f"Letter Tracing: {letter}",
+                language=language,
+                difficulty="Beginner",
+                score_pct=eval_res["accuracy_pct"],
+                student_name=student_name,
+                grade=grade,
+                user_email=user_email,
+            )
+            eval_res["reward"] = act_res
+    return eval_res
+
+
+# ============================================================================
+# 7. PRIORITY 3 — ADAPTIVE DIFFICULTY & TIMED GAMES
+# ============================================================================
+
+def get_adaptive_difficulty(student_id: str, language: str = "Telugu") -> Dict[str, Any]:
+    """
+    Determine recommended difficulty ('Beginner', 'Intermediate', 'Advanced')
+    strictly from actual accuracy and response-time trends (never timer expiry).
+    """
+    init_auth_tables()
+    if not student_id:
+        return {"recommended": "Beginner", "avg_accuracy": 0.0, "reason": "Start at Beginner level."}
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT score_pct, difficulty, details_json
+        FROM akshara_learning_activities
+        WHERE student_id = ? AND module_name = 'Games' AND language = ?
+        ORDER BY id DESC LIMIT 5
+        """,
+        (student_id, language),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    if not rows:
+        return {"recommended": "Beginner", "avg_accuracy": 0.0, "reason": "No games played yet — starting at Beginner!"}
+
+    avg_acc = round(sum(float(r["score_pct"] or 0.0) for r in rows) / len(rows), 1)
+    latest_diff = rows[0].get("difficulty") or "Beginner"
+    # Only promote if average accuracy >= 85% across recent attempts (ignoring timed-out low scores)
+    if avg_acc >= 85.0 and len(rows) >= 2:
+        next_tier = "Advanced" if latest_diff in ("Intermediate", "Advanced") else "Intermediate"
+        reason = f"Strong {avg_acc}% average accuracy! Ready for {next_tier}."
+    elif avg_acc < 55.0:
+        next_tier = "Beginner"
+        reason = f"Recent accuracy is {avg_acc}%. Practicing at Beginner builds confidence."
+    else:
+        next_tier = latest_diff
+        reason = f"Maintaining {next_tier} tier ({avg_acc}% avg accuracy)."
+    return {"recommended": next_tier, "avg_accuracy": avg_acc, "reason": reason}
+
+
+def record_timed_game_result(
+    student_id: str,
+    activity_type: str,
+    language: str,
+    difficulty: str,
+    score_pct: float,
+    elapsed_sec: float = 0.0,
+    timed_mode: bool = False,
+    timer_expired: bool = False,
+    weak_items: Optional[List[str]] = None,
+    student_name: str = "",
+    grade: str = "Class 4",
+    user_email: str = "",
+) -> Dict[str, Any]:
+    """Record a timed or untimed game attempt and compute adaptive next-level guidance."""
+    res = record_learning_activity(
+        student_id=student_id,
+        module_name="Games",
+        activity_type=activity_type,
+        language=language,
+        difficulty=difficulty,
+        score_pct=score_pct,
+        weak_items=weak_items,
+        details={"elapsed_sec": round(elapsed_sec, 1), "timed_mode": timed_mode, "timer_expired": timer_expired},
+        student_name=student_name,
+        grade=grade,
+        user_email=user_email,
+    )
+    res["adaptive"] = get_adaptive_difficulty(student_id, language)
+    res["elapsed_sec"] = round(elapsed_sec, 1)
+    return res
+
+
+# ============================================================================
+# 8. PRIORITY 4 — ROBOT BUDDY REWARD SHOP (STARS ONLY, ATOMIC & DUPLICATE-SAFE)
+# ============================================================================
+
+def get_star_wallet(student_id: str) -> Dict[str, Any]:
+    """Return earned stars, spent stars, available balance, inventory, and equipped Robot Buddy items."""
+    init_auth_tables()
+    ext = get_student_extended_gamification(student_id)
+    earned = int(ext.get("stars", 0))
+    if not student_id:
+        return {"earned_stars": 0, "spent_stars": 0, "available_stars": 0, "owned_ids": ["theme_sunshine"], "equipped": {"outfit": "default", "theme": "sunshine", "sticker": "none"}}
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT item_id FROM akshara_reward_inventory WHERE student_id = ?", (student_id,))
+    owned_ids = [r["item_id"] for r in cur.fetchall()]
+    if "theme_sunshine" not in owned_ids:
+        owned_ids.append("theme_sunshine")
+
+    cur.execute(
+        "SELECT equipped_outfit, equipped_theme, equipped_sticker, spent_stars FROM akshara_robot_customization WHERE student_id = ?",
+        (student_id,),
+    )
+    cust = cur.fetchone()
+    conn.close()
+
+    spent = int((cust["spent_stars"] if cust else 0) or 0)
+    avail = max(0, earned - spent)
+    equipped = {
+        "outfit": (cust["equipped_outfit"] if cust else "default") or "default",
+        "theme": (cust["equipped_theme"] if cust else "sunshine") or "sunshine",
+        "sticker": (cust["equipped_sticker"] if cust else "none") or "none",
+    }
+    return {
+        "earned_stars": earned,
+        "spent_stars": spent,
+        "available_stars": avail,
+        "owned_ids": owned_ids,
+        "equipped": equipped,
+    }
+
+
+def purchase_reward_item(student_id: str, item_id: str) -> Dict[str, Any]:
+    """Purchase a Robot Buddy reward item using earned Stars only. Prevents duplicates & negative balances."""
+    init_auth_tables()
+    if not student_id:
+        return {"ok": False, "message": "Invalid student account."}
+    item = next((x for x in curr_data.ROBOT_REWARD_ITEMS if x["id"] == item_id), None)
+    if not item:
+        return {"ok": False, "message": "Reward item not found."}
+
+    wallet = get_star_wallet(student_id)
+    if item_id in wallet["owned_ids"]:
+        return {"ok": False, "message": f"You already own '{item['name']}'!"}
+    if wallet["available_stars"] < int(item["cost"]):
+        return {"ok": False, "message": f"Need {item['cost']} ⭐ Stars (you have {wallet['available_stars']} ⭐)."}
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            """
+            INSERT INTO akshara_reward_inventory (student_id, item_id, item_name, category, cost_stars)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (student_id, item["id"], item["name"], item["category"], int(item["cost"])),
+        )
+        cur.execute(
+            """
+            INSERT INTO akshara_robot_customization (student_id, spent_stars)
+            VALUES (?, ?)
+            ON CONFLICT(student_id)
+            DO UPDATE SET spent_stars = spent_stars + excluded.spent_stars, updated_at = datetime('now')
+            """,
+            (student_id, int(item["cost"])),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        conn.close()
+        return {"ok": False, "message": "Item already unlocked."}
+    conn.close()
+    return {"ok": True, "message": f"🎉 Unlocked {item['icon']} {item['name']}!"}
+
+
+def equip_robot_item(student_id: str, category: str, item_id: str) -> Dict[str, Any]:
+    """Equip an owned outfit, sticker, or theme on the child's Robot Buddy."""
+    init_auth_tables()
+    wallet = get_star_wallet(student_id)
+    if item_id not in wallet["owned_ids"]:
+        return {"ok": False, "message": "Unlock this item in the Reward Shop first!"}
+    col_map = {"outfit": "equipped_outfit", "theme": "equipped_theme", "sticker": "equipped_sticker"}
+    col = col_map.get(category)
+    if not col:
+        return {"ok": False, "message": "Invalid customization category."}
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        f"""
+        INSERT INTO akshara_robot_customization (student_id, {col})
+        VALUES (?, ?)
+        ON CONFLICT(student_id)
+        DO UPDATE SET {col} = excluded.{col}, updated_at = datetime('now')
+        """,
+        (student_id, item_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True, "message": "Robot Buddy updated!"}
+
+
+# ============================================================================
+# 9. PRIORITY 5 — PARENT & TEACHER MATH / PIN GATE
+# ============================================================================
+
+def _hash_pin(pin_str: str) -> str:
+    import hashlib
+    return hashlib.sha256(f"akshara_pin_salt::{pin_str.strip()}".encode("utf-8")).hexdigest()
+
+
+def generate_math_challenge() -> Dict[str, Any]:
+    """Generate a simple adult-verifying arithmetic challenge."""
+    a = random.randint(6, 14)
+    b = random.randint(4, 12)
+    return {"question": f"What is {a} + {b}?", "answer": a + b}
+
+
+def set_parent_pin(student_id: str, new_pin: str) -> bool:
+    """Configure a 4-digit parent/teacher PIN in SQLite."""
+    init_auth_tables()
+    clean = str(new_pin or "").strip()
+    if len(clean) < 4 or not clean.isdigit():
+        return False
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO akshara_robot_customization (student_id, parent_pin_hash)
+        VALUES (?, ?)
+        ON CONFLICT(student_id)
+        DO UPDATE SET parent_pin_hash = excluded.parent_pin_hash, updated_at = datetime('now')
+        """,
+        (student_id, _hash_pin(clean)),
+    )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def has_custom_parent_pin(student_id: str) -> bool:
+    init_auth_tables()
+    if not student_id:
+        return False
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT parent_pin_hash FROM akshara_robot_customization WHERE student_id = ?", (student_id,))
+    row = cur.fetchone()
+    conn.close()
+    return bool(row and row["parent_pin_hash"])
+
+
+def verify_adult_access(
+    student_id: str,
+    math_answer: Optional[str] = None,
+    math_expected: Optional[int] = None,
+    pin_attempt: Optional[str] = None,
+) -> bool:
+    """Backend validation for adult gate: verifies configured PIN or math challenge."""
+    if pin_attempt and student_id:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT parent_pin_hash FROM akshara_robot_customization WHERE student_id = ?", (student_id,))
+        row = cur.fetchone()
+        conn.close()
+        if row and row["parent_pin_hash"] and row["parent_pin_hash"] == _hash_pin(pin_attempt):
+            return True
+    if math_answer is not None and math_expected is not None:
+        try:
+            return int(str(math_answer).strip()) == int(math_expected)
+        except Exception:
+            return False
+    return False
+
+
+# ============================================================================
+# 10. GLOBAL SEARCH, 6-STAGE ROADMAP, PHONEME CHECK & PRINTABLE REPORT
+# ============================================================================
+
+def global_search_content(
+    query: str,
+    language_filter: str = "All",
+    category_filter: str = "All",
+) -> List[Dict[str, str]]:
+    """Search across Picture Books, Letters, Telugu Grammar/Proverbs, Music/Rhymes, and Games."""
+    q = str(query or "").strip().lower()
+    if not q:
+        return []
+    results: List[Dict[str, str]] = []
+
+    if category_filter in ("All", "Stories"):
+        for pb in curr_data.PICTURE_BOOKS_CATALOG:
+            if language_filter != "All" and pb["language"] != language_filter:
+                continue
+            hay = f"{pb['title']} {pb['category']} {' '.join(p['text'] for p in pb['pages'])}".lower()
+            if q in hay:
+                results.append({"category": "Stories", "language": pb["language"], "title": pb["title"], "screen": "stories_world", "snippet": pb["moral"]})
+
+    if category_filter in ("All", "Rhymes"):
+        for s in curr_data.MUSIC_RHYMES_CATALOG:
+            if language_filter != "All" and s["language"] != language_filter:
+                continue
+            hay = f"{s['title']} {s['category']} {' '.join(l['line'] for l in s['lyrics'])}".lower()
+            if q in hay:
+                results.append({"category": "Rhymes", "language": s["language"], "title": s["title"], "screen": "music_rhymes", "snippet": s["lyrics"][0]["line"]})
+
+    if category_filter in ("All", "Letters"):
+        for a in curr_data.ENGLISH_ALPHABET:
+            if language_filter not in ("All", "English"):
+                continue
+            if q in f"{a['upper']} {a['lower']} {a['word']} {a['telugu_meaning']}".lower():
+                results.append({"category": "Letters", "language": "English", "title": f"{a['upper']} — {a['word']}", "screen": "akshara_phonics_lab", "snippet": a["sound"]})
+
+    if category_filter in ("All", "Grammar"):
+        if language_filter in ("All", "Telugu"):
+            for gtype in ("Sandhulu", "Samasaalu"):
+                for item in curr_data.TELUGU_GRAMMAR_DATA[gtype]:
+                    if q in f"{item['name']} {item['example']} {item['rule']}".lower():
+                        results.append({"category": "Grammar", "language": "Telugu", "title": item["name"], "screen": "learning_games", "snippet": item["example"]})
+            for p in curr_data.TELUGU_GRAMMAR_DATA["Saamethalu"]:
+                if q in f"{p['proverb']} {p['meaning']}".lower():
+                    results.append({"category": "Grammar", "language": "Telugu", "title": p["proverb"], "screen": "learning_games", "snippet": p["meaning"]})
+
+    return results[:15]
+
+
+def get_six_stage_roadmap_status(student_id: str) -> List[Dict[str, Any]]:
+    """Compute progressive 6-stage learning roadmap status from real SQLite activity & assessment records."""
+    init_auth_tables()
+    ext = get_student_extended_gamification(student_id)
+    mod = ext.get("module_counts", {})
+    assess_cnt = 0
+    story_cnt = 0
+    if student_id:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) AS cnt FROM akshara_reading_assessments WHERE student_id = ?", (student_id,))
+        assess_cnt = int((cur.fetchone()["cnt"]) or 0)
+        cur.execute("SELECT COUNT(*) AS cnt FROM akshara_story_progress WHERE student_id = ? AND completed = 1", (student_id,))
+        story_cnt = int((cur.fetchone()["cnt"]) or 0)
+        conn.close()
+
+    ak_cnt = mod.get("Aksharamala", {}).get("count", 0)
+    ph_cnt = mod.get("Phonics", {}).get("count", 0)
+    gm_cnt = mod.get("Games", {}).get("count", 0)
+
+    stages_out: List[Dict[str, Any]] = []
+    completion_flags = [
+        ak_cnt >= 1,
+        ph_cnt >= 1,
+        gm_cnt >= 1,
+        gm_cnt >= 2,
+        story_cnt >= 1,
+        assess_cnt >= 1,
+    ]
+    for idx, st_def in enumerate(curr_data.SIX_STAGE_ROADMAP):
+        unlocked = True if idx == 0 else completion_flags[idx - 1]
+        completed = completion_flags[idx]
+        stages_out.append({**st_def, "unlocked": unlocked, "completed": completed})
+    return stages_out
+
+
+def evaluate_phoneme_pronunciation(
+    target_phoneme: str,
+    spoken_text: str,
+    language: str = "English",
+) -> Dict[str, Any]:
+    """Evaluate individual phoneme or akshara pronunciation from spoken STT transcript."""
+    import difflib
+    t = str(target_phoneme or "").strip().lower()
+    s = str(spoken_text or "").strip().lower()
+    if not s:
+        return {"score_pct": 0.0, "passed": False, "feedback": "No speech detected. Try speaking clearly near the mic!"}
+    ratio = difflib.SequenceMatcher(None, t, s).ratio()
+    if t in s or s in t:
+        ratio = max(ratio, 0.9)
+    score = round(ratio * 100.0, 1)
+    return {
+        "score_pct": score,
+        "passed": score >= 75.0,
+        "feedback": f"🌟 Great '{target_phoneme}' sound ({score}%)!" if score >= 75.0 else f"🔄 Heard '{spoken_text}'. Try articulating '{target_phoneme}' clearly ({score}%).",
+    }
+
+
+def generate_printable_student_report_html(student_id: str, student_name: str, grade: str) -> str:
+    """Generate a clean, printable HTML student progress report for parents & teachers."""
+    ext = get_student_extended_gamification(student_id)
+    wallet = get_star_wallet(student_id)
+    return f"""
+    <html><head><meta charset="utf-8"><title>AksharaMitra Progress Report - {student_name}</title></head>
+    <body style="font-family:sans-serif; padding:24px; color:#0f172a;">
+      <h1 style="color:#1e3a8a;">📖 AksharaMitra (అక్షరమిత్ర) — Student Progress Report</h1>
+      <p><b>Student:</b> {student_name} ({student_id}) &bull; <b>Grade:</b> {grade}</p>
+      <hr>
+      <ul>
+        <li><b>Milestone Level:</b> {ext['milestone']['title']}</li>
+        <li><b>Total Stars Earned:</b> {wallet['earned_stars']} ⭐ (Available: {wallet['available_stars']} ⭐)</li>
+        <li><b>Interactive Activities Completed:</b> {ext['activities_completed']}</li>
+        <li><b>Daily Challenges Completed:</b> {ext['daily_challenges_completed']}</li>
+        <li><b>Weekly Goal Progress:</b> {ext['weekly_goal']['current']} / {ext['weekly_goal']['target']}</li>
+      </ul>
+      <p style="margin-top:24px; color:#64748b; font-size:0.85rem;">Generated by SHR Trinity • AksharaMitra AI Learning Platform</p>
+    </body></html>
+    """

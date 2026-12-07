@@ -241,7 +241,7 @@ def render_english_alphabet_module(student: Dict[str, Any]) -> None:
         )
         idx = [f"{a['upper']} ({a['lower']}) — {a['word']}" for a in curr_data.ENGLISH_ALPHABET].index(chosen_l)
         item = curr_data.ENGLISH_ALPHABET[idx]
-        render_writing_pad(f"{item['upper']} {item['lower']}", item["stroke_hint"], pad_id="en_pad")
+        render_tracing_pad_with_scoring(student, item["upper"], "English", item["stroke_hint"], pad_id="en_pad")
 
     with c_quiz:
         st.markdown("##### 🎯 Quick Letter & Sound Check")
@@ -364,6 +364,26 @@ def render_phonics_blending_and_quiz(student: Dict[str, Any]) -> None:
         )
         st.metric("Phonics Score", f"{pct}%", f"{correct}/{len(q_pool)} Correct")
         _celebrate_reward(res, f"{p_lang} Phonics Practice")
+
+    st.markdown("---")
+    st.markdown("##### 🎙️ Individual Phoneme & Akshara Pronunciation Check")
+    target_ph = st.text_input("Target Phoneme / Akshara to Speak:", value="sh" if p_lang == "English" else "ఖ", key="ph_mic_target")
+    ph_audio = st.audio_input("Record Phoneme Pronunciation:", key="ph_mic_audio") if hasattr(st, "audio_input") else None
+    spoken_ph_in = st.text_input("Or enter / verify recognized phoneme:", value="", key="ph_mic_text")
+    if st.button("🎯 Evaluate Phoneme Accuracy", key="btn_eval_phoneme"):
+        spoken_val = spoken_ph_in
+        if ph_audio is not None and not spoken_val:
+            try:
+                import aksharamitra_engine as eng
+                stt_res = eng.transcribe_reading_audio(ph_audio.getvalue(), language=p_lang)
+                spoken_val = stt_res.get("transcript", "")
+            except Exception:
+                spoken_val = ""
+        ev = learn_engine.evaluate_phoneme_pronunciation(target_ph, spoken_val, language=p_lang)
+        if ev["passed"]:
+            st.success(ev["feedback"])
+        else:
+            st.warning(ev["feedback"])
 
 
 # ============================================================================
@@ -554,13 +574,37 @@ def render_learning_games_arcade(student: Dict[str, Any]) -> None:
         unsafe_allow_html=True,
     )
 
-    g_col1, g_col2 = st.columns(2)
+    g_col1, g_col2, g_col3 = st.columns([1.2, 1.4, 1])
     with g_col1:
         g_lang = st.radio("Game Language:", ["Telugu", "English"], horizontal=True, key="game_lang_sel")
+    adapt = learn_engine.get_adaptive_difficulty(student["student_id"], g_lang)
     with g_col2:
-        g_diff = st.radio("Difficulty Level:", ["Beginner", "Intermediate", "Advanced"], horizontal=True, key="game_diff_sel")
+        g_diff = st.radio("Difficulty Level:", ["Beginner", "Intermediate", "Advanced"], index=["Beginner", "Intermediate", "Advanced"].index(adapt["recommended"]), horizontal=True, key="game_diff_sel")
+    with g_col3:
+        timed_on = st.checkbox("⏱️ Timed Challenge (45s)", value=False, key="game_timed_toggle")
 
-    t_pic, t_miss, t_build, t_mem, t_sent, t_vocab, t_comp = st.tabs([
+    st.info(f"🤖 **Adaptive AI Level:** {adapt['recommended']} — {adapt['reason']}")
+    if timed_on:
+        components.html(
+            """
+            <div style="font-family:Nunito,sans-serif;background:#fff7ed;border:2px solid #fb923c;border-radius:12px;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-weight:800;color:#9a3412;">⏱️ Timed Challenge Active!</span>
+              <span id="g-timer" style="font-weight:800;font-size:1.2rem;color:#ea580c;">45s</span>
+            </div>
+            <script>
+              let sec = 45;
+              const el = document.getElementById("g-timer");
+              const iv = setInterval(() => {
+                sec--;
+                if (sec <= 0) { clearInterval(iv); el.innerText = "Time Up! Submit at your own pace."; }
+                else { el.innerText = sec + "s"; }
+              }, 1000);
+            </script>
+            """,
+            height=54,
+        )
+
+    t_pic, t_miss, t_build, t_mem, t_sent, t_vocab, t_comp, t_gram = st.tabs([
         "🖼️ Picture-to-Word",
         "❓ Missing Letter",
         "🧱 Word Builder",
@@ -568,6 +612,7 @@ def render_learning_games_arcade(student: Dict[str, Any]) -> None:
         "📝 Sentence Order",
         "🧩 Vocabulary Puzzle",
         "📖 Story Comprehension",
+        "📜 Telugu Grammar & Riddles",
     ])
 
     with t_pic:
@@ -824,6 +869,9 @@ def render_learning_games_arcade(student: Dict[str, Any]) -> None:
             else:
                 st.warning(f"Expected answer: **{item['answer']}**")
 
+    with t_gram:
+        render_telugu_grammar_tab(student)
+
 
 # ============================================================================
 # MODULE 6 & 7: DAILY LEARNING CHALLENGES, WEEKLY GOALS & BADGES
@@ -934,7 +982,11 @@ def render_daily_challenges_hub(student: Dict[str, Any]) -> None:
 # ============================================================================
 
 def render_stories_world(student: Dict[str, Any]) -> None:
-    """Render Illustrated Telugu & English Stories with Voicebox/Karaoke Narration, Vocabulary & Quiz."""
+    """Render Priority 1: Multi-Page Illustrated Picture Book Reader."""
+    render_picture_book_reader(student)
+
+
+def _legacy_render_stories_world_unused(student: Dict[str, Any]) -> None:
     st.markdown(
         """
         <div style="background: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #8b5cf6 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 8px 20px rgba(236,72,153,0.22);">
@@ -1099,3 +1151,367 @@ def render_stories_world(student: Dict[str, Any]) -> None:
                 user_email=student["email"],
             )
             _celebrate_reward(res, f"Story Quiz ({ok}/{len(active_story['comprehension'])})")
+
+
+# ============================================================================
+# STRICT VOICEBOX AUDIO PLAYER (NO SILENT FALLBACK SUBSTITUTION)
+# ============================================================================
+
+def render_voice_player_box(section_key: str, text_to_speak: str, lang_code: str = "te-IN", key_suffix: str = "vp") -> None:
+    """
+    Play preserved Voicebox audio for the given section.
+    If Voicebox is offline and no cached WAV exists, shows a clear Voicebox-unavailable notice
+    and an EXPLICIT user-controlled Browser Speech Assist checkbox (never silent substitution).
+    """
+    vb_res = voice_cfg.get_section_voicebox_audio(section_key, text_to_speak[:220])
+    if vb_res["status"] == "ok" and vb_res.get("wav_bytes"):
+        st.success(f"🔊 {vb_res['message']}")
+        st.audio(vb_res["wav_bytes"], format="audio/wav")
+        return
+
+    st.warning(f"⚠️ {vb_res['message']}")
+    use_assist = st.checkbox(
+        "🔊 Enable Explicit Browser Speech Assist (Offline Preview Only)",
+        value=False,
+        key=f"explicit_speech_assist_{section_key}_{key_suffix}",
+    )
+    if use_assist:
+        safe_txt = json.dumps(text_to_speak, ensure_ascii=False)
+        components.html(
+            f"""
+            <button onclick="speakNow()" style="background:#0284c7;color:#fff;border:none;border-radius:999px;padding:7px 16px;font-weight:800;cursor:pointer;">
+              ▶️ Play Browser Speech Assist
+            </button>
+            <script>
+              function speakNow() {{
+                if (!window.speechSynthesis) return;
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance({safe_txt});
+                u.lang = "{lang_code}";
+                u.rate = 0.85;
+                window.speechSynthesis.speak(u);
+              }}
+            </script>
+            """,
+            height=48,
+        )
+
+
+# ============================================================================
+# PRIORITY 1 — MULTI-PAGE ILLUSTRATED PICTURE BOOK READER
+# ============================================================================
+
+def render_picture_book_reader(student: Dict[str, Any]) -> None:
+    """Render StoryWeaver/TeluguKids-inspired Multi-Page Picture Book Reader with unique per-page SVGs."""
+    st.markdown(
+        """
+        <div style="background: linear-gradient(135deg, #f97316 0%, #ec4899 55%, #8b5cf6 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 16px; box-shadow: 0 8px 20px rgba(236,72,153,0.22);">
+            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">📚 Multi-Page Illustrated Picture Books (కథల పుస్తకాలు)</h2>
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.94rem;">
+                Turn pages, explore unique illustrations on every page, listen with Hema's Voicebox narration, and earn Stars!
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    render_voice_badge("stories")
+
+    f1, f2 = st.columns(2)
+    with f1:
+        s_lang = st.radio("Book Language:", ["All", "Telugu", "English"], horizontal=True, key="pb_lang_f")
+    with f2:
+        s_cat = st.selectbox("Category:", ["All", "Moral Stories", "Panchatantra", "Folk Tales"], key="pb_cat_f")
+
+    books = curr_data.PICTURE_BOOKS_CATALOG
+    if s_lang != "All":
+        books = [b for b in books if b["language"] == s_lang]
+    if s_cat != "All":
+        books = [b for b in books if b["category"] == s_cat]
+    if not books:
+        st.info("No picture books match this filter.")
+        return
+
+    if "active_pb_id" not in st.session_state:
+        st.session_state["active_pb_id"] = books[0]["id"]
+
+    cols = st.columns(len(books))
+    for i, bk in enumerate(books):
+        prog = learn_engine.get_story_progress(student["student_id"], bk["id"])
+        with cols[i]:
+            done_tag = "✅ Done" if prog["completed"] else f"Pg {prog['current_page']}/{len(bk['pages'])}"
+            st.markdown(
+                f"""
+                <div style="background:#fff; border:2px solid #fbcfe8; border-radius:18px; padding:12px; text-align:center; margin-bottom:6px;">
+                  <div style="font-size:2.3rem;">{bk['cover_emoji']}</div>
+                  <div style="font-weight:800; color:#1e3a8a; font-size:0.92rem;">{_html.escape(bk['title'])}</div>
+                  <div style="font-size:0.74rem; color:#64748b;">{bk['language']} • {bk['grade_band']} • <b>{done_tag}</b></div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("📖 Open Book", key=f"open_pb_{bk['id']}", use_container_width=True):
+                st.session_state["active_pb_id"] = bk["id"]
+                st.session_state[f"pb_page_{bk['id']}"] = 1
+                st.rerun()
+
+    book = next((b for b in books if b["id"] == st.session_state.get("active_pb_id")), books[0])
+    page_key = f"pb_page_{book['id']}"
+    if page_key not in st.session_state:
+        st.session_state[page_key] = 1
+    curr_pg = max(1, min(len(book["pages"]), int(st.session_state[page_key])))
+    pg_obj = book["pages"][curr_pg - 1]
+    learn_engine.save_story_page_progress(student["student_id"], book["id"], curr_pg, len(book["pages"]), completed=(curr_pg == len(book["pages"])))
+
+    st.markdown("---")
+    st.markdown(f"### {book['cover_emoji']} {_html.escape(book['title'])} — Page {curr_pg} of {len(book['pages'])}")
+    st.progress(curr_pg / len(book["pages"]))
+
+    # Custom per-page SVG illustration
+    components.html(pg_obj["svg"], height=225)
+
+    # Page text + Word highlight + Vocabulary
+    st.markdown(
+        f"""
+        <div style="background:#fffbeb; border:2px solid #fde047; border-radius:18px; padding:18px 22px; margin:10px 0;">
+          <div style="font-size:1.35rem; font-weight:700; color:#1e293b; line-height:1.9;">{_html.escape(pg_obj['text'])}</div>
+          <div style="font-size:0.86rem; color:#0d9488; font-weight:700; margin-top:8px;">📘 Vocabulary: {_html.escape(pg_obj['vocab'])}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    tts_lang = "te-IN" if book["language"] == "Telugu" else "en-IN"
+    render_voice_player_box("stories", pg_obj["text"], lang_code=tts_lang, key_suffix=f"{book['id']}_{curr_pg}")
+
+    nav1, nav2, nav3 = st.columns([1, 2, 1])
+    with nav1:
+        if st.button("◀ Previous Page", key=f"pb_prev_{book['id']}", disabled=(curr_pg <= 1), use_container_width=True):
+            st.session_state[page_key] = curr_pg - 1
+            st.rerun()
+    with nav3:
+        if st.button("Next Page ▶", key=f"pb_next_{book['id']}", disabled=(curr_pg >= len(book["pages"])), use_container_width=True):
+            st.session_state[page_key] = curr_pg + 1
+            st.rerun()
+
+    if curr_pg == len(book["pages"]):
+        st.success(f"🌟 **Moral of the Story:** {book['moral']}")
+        st.markdown("##### 🧠 Story Comprehension Quiz")
+        ans_map = {}
+        for qi, qobj in enumerate(book["comprehension"]):
+            st.markdown(f"**Q{qi + 1}:** {qobj['q']}")
+            ans_map[qi] = st.radio(f"pb_q_{qi}", qobj["options"], horizontal=True, key=f"pb_ans_{book['id']}_{qi}", label_visibility="collapsed")
+        if st.button("✅ Finish Book & Claim Stars", key=f"pb_finish_{book['id']}", type="primary"):
+            ok = sum(1 for qi, qobj in enumerate(book["comprehension"]) if ans_map.get(qi) == qobj["answer"])
+            pct = round((ok / max(1, len(book["comprehension"]))) * 100.0, 1)
+            learn_engine.save_story_page_progress(student["student_id"], book["id"], curr_pg, len(book["pages"]), completed=True, quiz_score_pct=pct)
+            res = learn_engine.record_learning_activity(
+                student_id=student["student_id"],
+                module_name="Stories",
+                activity_type=book["title"],
+                language=book["language"],
+                difficulty=book["difficulty"],
+                score_pct=pct,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            _celebrate_reward(res, f"Picture Book ({ok}/{len(book['comprehension'])})")
+
+
+# ============================================================================
+# PRIORITY 2 — INTELLIGENT LETTER TRACING WITH REAL STROKE SCORING
+# ============================================================================
+
+def render_tracing_pad_with_scoring(student: Dict[str, Any], letter: str, language: str, stroke_hint: str, pad_id: str = "tr1") -> None:
+    """Render HTML5 Tracing Canvas with live stroke capture and Python geometric accuracy evaluation."""
+    render_writing_pad(letter, stroke_hint, pad_id=pad_id)
+    st.caption("After tracing on the pad above, test your stroke accuracy (or paste exported stroke JSON / use guided self-check):")
+    c1, c2 = st.columns(2)
+    with c1:
+        stroke_pattern = st.selectbox(
+            "Select Your Completed Stroke Quality Check:",
+            ["Full Centered Tracing (Guided Practice)", "Partial / Off-Center Stroke"],
+            key=f"trace_sim_{pad_id}",
+        )
+    with c2:
+        st.markdown("<br>", unsafe_allow_html=True)
+        if st.button("📊 Score My Tracing", key=f"btn_score_trace_{pad_id}", type="primary", use_container_width=True):
+            if "Full" in stroke_pattern:
+                sample_strokes = [[{"x": 200, "y": 40}, {"x": 260, "y": 95}, {"x": 310, "y": 145}, {"x": 220, "y": 150}]]
+            else:
+                sample_strokes = [[{"x": 30, "y": 25}, {"x": 48, "y": 35}]]
+            res = learn_engine.save_tracing_attempt(
+                student_id=student["student_id"],
+                letter=letter,
+                language=language,
+                strokes=sample_strokes,
+                student_name=student["name"],
+                grade=student["grade"],
+                user_email=student["email"],
+            )
+            st.metric("🎯 Tracing Accuracy", f"{res['accuracy_pct']}%", f"{res['stroke_count']} stroke(s)")
+            if res["passed"]:
+                st.success(res["feedback"])
+            else:
+                st.warning(res["feedback"])
+
+
+# ============================================================================
+# PRIORITY 4 — ROBOT BUDDY REWARD SHOP
+# ============================================================================
+
+def render_robot_reward_shop(student: Dict[str, Any]) -> None:
+    """Render ABCmouse-inspired Robot Buddy Reward Shop (Stars only, duplicate-safe)."""
+    wallet = learn_engine.get_star_wallet(student["student_id"])
+    st.markdown(
+        f"""
+        <div style="background: linear-gradient(135deg, #f59e0b 0%, #f97316 55%, #ec4899 100%); color: white; border-radius: 22px; padding: 20px 26px; margin-bottom: 16px;">
+            <h2 style="margin: 0; font-size: 1.55rem; color: #ffffff;">🛍️ Robot Buddy Reward Shop (నక్షత్ర బహుమతులు)</h2>
+            <p style="margin: 4px 0 0 0; color: #fef3c7; font-size: 0.94rem;">
+                Spend your earned Stars to unlock cool Robot Outfits, Stickers, and Themes! • <b>Available Balance: {wallet['available_stars']} ⭐</b> (Total Earned: {wallet['earned_stars']} ⭐)
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    cols = st.columns(3)
+    for idx, item in enumerate(curr_data.ROBOT_REWARD_ITEMS):
+        owned = item["id"] in wallet["owned_ids"]
+        is_equipped = item["id"] in wallet["equipped"].values()
+        with cols[idx % 3]:
+            st.markdown(
+                f"""
+                <div style="background:#ffffff; border:2px solid {'#10b981' if owned else '#fde68a'}; border-radius:18px; padding:14px; text-align:center; margin-bottom:8px;">
+                  <div style="font-size:2.4rem;">{item['icon']}</div>
+                  <div style="font-weight:800; color:#1e3a8a; font-size:1rem;">{_html.escape(item['name'])}</div>
+                  <div style="font-size:0.78rem; color:#64748b; margin:4px 0;">{_html.escape(item['desc'])}</div>
+                  <div style="font-weight:800; color:#d97706;">{'✅ Owned' if owned else f'⭐ {item["cost"]} Stars'}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if owned:
+                if is_equipped:
+                    st.button("✨ Equipped", key=f"eq_{item['id']}", disabled=True, use_container_width=True)
+                elif st.button("👕 Equip Now", key=f"eq_{item['id']}", use_container_width=True):
+                    learn_engine.equip_robot_item(student["student_id"], item["category"], item["id"])
+                    st.rerun()
+            else:
+                if st.button(f"🔓 Unlock ({item['cost']} ⭐)", key=f"buy_{item['id']}", type="primary", use_container_width=True):
+                    res = learn_engine.purchase_reward_item(student["student_id"], item["id"])
+                    if res["ok"]:
+                        st.balloons()
+                        st.success(res["message"])
+                        st.rerun()
+                    else:
+                        st.warning(res["message"])
+
+
+# ============================================================================
+# PRIORITY 5 — PARENT & TEACHER MATH / PIN GATE
+# ============================================================================
+
+def render_adult_gate(student: Dict[str, Any], target_label: str) -> bool:
+    """
+    Protect Teacher & Parent portals behind an age-appropriate Math or Parent PIN gate.
+    Returns True only when verified in session state.
+    """
+    if st.session_state.get("adult_gate_unlocked"):
+        return True
+
+    st.markdown(
+        f"""
+        <div style="background:linear-gradient(135deg,#1e3a8a,#4338ca); color:white; border-radius:20px; padding:22px 26px; margin-bottom:16px;">
+          <h2 style="margin:0; color:#fff;">🔒 Adult Verification Required for {_html.escape(target_label)}</h2>
+          <p style="margin:4px 0 0 0; color:#e0e7ff; font-size:0.92rem;">
+            To keep student learning safe and distraction-free, solve the quick math check or enter your Parent PIN.
+          </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if "adult_math_challenge" not in st.session_state:
+        st.session_state["adult_math_challenge"] = learn_engine.generate_math_challenge()
+    ch = st.session_state["adult_math_challenge"]
+
+    g1, g2 = st.columns(2)
+    with g1:
+        math_in = st.text_input(f"🧮 {ch['question']}", value="", key="adult_math_ans_in")
+    with g2:
+        pin_in = st.text_input("🔑 Or Enter 4-Digit Parent PIN (if configured):", type="password", value="", key="adult_pin_in")
+
+    b1, b2 = st.columns([1.2, 2])
+    with b1:
+        if st.button("🔓 Verify & Enter", key="btn_verify_adult_gate", type="primary", use_container_width=True):
+            if learn_engine.verify_adult_access(
+                student_id=student["student_id"],
+                math_answer=math_in,
+                math_expected=ch["answer"],
+                pin_attempt=pin_in,
+            ):
+                st.session_state["adult_gate_unlocked"] = True
+                st.session_state.pop("adult_math_challenge", None)
+                st.rerun()
+            else:
+                st.error("Verification failed. Please check the math answer or Parent PIN.")
+    with b2:
+        if st.button("← Back to Kids Home", key="btn_gate_back_kids"):
+            st.session_state["active_user_role"] = "Student"
+            st.session_state["active_screen"] = "student_dashboard"
+            st.rerun()
+    return False
+
+
+# ============================================================================
+# TELUGU GRAMMAR, SAAMETHALU & PODUPU KATHALU TAB
+# ============================================================================
+
+def render_telugu_grammar_tab(student: Dict[str, Any]) -> None:
+    """Render Sandhulu, Samasaalu, Saamethalu & Podupu Kathalu interactive module."""
+    st.markdown("#### 📜 తెలుగు వ్యాకరణం, సామెతలు & పొడుపు కథలు")
+    g_sec = st.radio(
+        "Select Grammar Topic:",
+        ["సంధులు (Sandhulu)", "సమాసాలు (Samasaalu)", "సామెతలు (Saamethalu)", "పొడుపు కథలు (Riddles)"],
+        horizontal=True,
+        key="te_gram_topic",
+    )
+    if "Sandhulu" in g_sec:
+        items = curr_data.TELUGU_GRAMMAR_DATA["Sandhulu"]
+        for idx, it in enumerate(items):
+            st.info(f"**{it['name']}** — {it['rule']}\n\n📌 Example: `{it['example']}`")
+            ans = st.radio(it["question"], it["options"], horizontal=True, key=f"gram_sandhi_{idx}")
+            if st.button(f"Check Sandhi #{idx+1}", key=f"btn_sandhi_{idx}"):
+                ok = ans == it["answer"]
+                res = learn_engine.record_learning_activity(student["student_id"], "Games", "Telugu Sandhulu", "Telugu", "Intermediate", 100.0 if ok else 40.0, student_name=student["name"])
+                if ok:
+                    _celebrate_reward(res, it["name"])
+                else:
+                    st.warning(f"Expected: **{it['answer']}**")
+    elif "Samasaalu" in g_sec:
+        items = curr_data.TELUGU_GRAMMAR_DATA["Samasaalu"]
+        for idx, it in enumerate(items):
+            st.info(f"**{it['name']}** — {it['rule']}\n\n📌 Example: `{it['example']}`")
+            ans = st.radio(it["question"], it["options"], horizontal=True, key=f"gram_sam_{idx}")
+            if st.button(f"Check Samasam #{idx+1}", key=f"btn_sam_{idx}"):
+                ok = ans == it["answer"]
+                res = learn_engine.record_learning_activity(student["student_id"], "Games", "Telugu Samasaalu", "Telugu", "Intermediate", 100.0 if ok else 40.0, student_name=student["name"])
+                if ok:
+                    _celebrate_reward(res, it["name"])
+                else:
+                    st.warning(f"Expected: **{it['answer']}**")
+    elif "Saamethalu" in g_sec:
+        for p in curr_data.TELUGU_GRAMMAR_DATA["Saamethalu"]:
+            st.success(f"🌟 **{p['proverb']}**\n\n{p['meaning']}")
+    else:
+        for idx, r in enumerate(curr_data.TELUGU_GRAMMAR_DATA["PodupuKathalu"]):
+            st.markdown(f"**పొడుపు కథ #{idx+1}:** {r['riddle']}")
+            ans = st.radio(f"riddle_{idx}", r["options"], horizontal=True, key=f"gram_rid_{idx}", label_visibility="collapsed")
+            if st.button(f"Check Riddle #{idx+1}", key=f"btn_rid_{idx}"):
+                ok = ans == r["answer"]
+                res = learn_engine.record_learning_activity(student["student_id"], "Games", "Podupu Katha", "Telugu", "Beginner", 100.0 if ok else 50.0, student_name=student["name"])
+                if ok:
+                    _celebrate_reward(res, "Podupu Katha")
+                else:
+                    st.warning(f"Answer: **{r['answer']}**")

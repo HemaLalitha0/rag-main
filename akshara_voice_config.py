@@ -1,11 +1,11 @@
 """
 AksharaMitra (అక్షరమిత్ర) – Centralized Voicebox Section Configuration
 Strictly preserves the 4 existing permanent Voicebox cloned voice IDs from voicebox_client.py.
-Never invents, clones, or substitutes fallback voices.
+Never invents, clones, or substitutes fallback voices (no Niranjan, Priya, or silent browser TTS replacement).
 """
 
 from typing import Any, Dict, Optional
-from voicebox_client import PERMANENT_VOICE_PROFILES
+from voicebox_client import PERMANENT_VOICE_PROFILES, VoiceboxClient
 
 # Exact 4 existing Voicebox IDs mapped to AksharaMitra learning sections
 VOICE_SECTION_MAPPINGS: Dict[str, Dict[str, str]] = {
@@ -39,11 +39,10 @@ def get_section_voice_config(section_key: str) -> Dict[str, str]:
     return dict(VOICE_SECTION_MAPPINGS[section_key])
 
 
-def try_synthesize_section_voicebox_wav(section_key: str, text: str) -> Optional[bytes]:
+def get_section_voicebox_audio(section_key: str, text: str) -> Dict[str, Any]:
     """
-    Attempt to synthesize WAV audio using the section's exact preserved Voicebox ID
-    (cache/DB/live Voicebox). Returns None if Voicebox server/cache is offline so UI
-    can still play Web Speech API without substituting any unauthorized Voicebox profile.
+    Synthesize or retrieve pre-cached WAV audio using the section's exact preserved Voicebox ID.
+    Never substitutes any other voice or silently falls back to browser speech.
     """
     cfg = get_section_voice_config(section_key)
     try:
@@ -54,7 +53,39 @@ def try_synthesize_section_voicebox_wav(section_key: str, text: str) -> Optional
             allow_live_generation=False,
         )
         wav = res.get("audio_bytes")
-        return wav if wav else None
+        if wav:
+            return {
+                "status": "ok",
+                "wav_bytes": wav,
+                "source": res.get("source", "voicebox_cache"),
+                "voice_name": cfg["voice_name"],
+                "voice_id": cfg["voice_id"],
+                "message": f"Playing preserved Voicebox voice: {cfg['voice_name']}",
+            }
     except Exception:
-        return None
+        pass
 
+    daemon_up = False
+    try:
+        daemon_up = VoiceboxClient().is_http_server_running()
+    except Exception:
+        daemon_up = False
+
+    return {
+        "status": "voicebox_unavailable",
+        "wav_bytes": None,
+        "source": "none",
+        "voice_name": cfg["voice_name"],
+        "voice_id": cfg["voice_id"],
+        "daemon_online": daemon_up,
+        "message": (
+            f"Voicebox audio for {cfg['voice_name']} ({cfg['voice_id']}) is currently unavailable "
+            f"(daemon 127.0.0.1:17493 {'online, no cached clip' if daemon_up else 'offline'}). "
+            "No fallback voice substituted."
+        ),
+    }
+
+
+def try_synthesize_section_voicebox_wav(section_key: str, text: str) -> Optional[bytes]:
+    """Convenience wrapper returning WAV bytes if available, else None."""
+    return get_section_voicebox_audio(section_key, text).get("wav_bytes")

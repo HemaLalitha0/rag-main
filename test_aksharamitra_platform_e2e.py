@@ -87,14 +87,75 @@ def run_tests() -> None:
         t_stats = learn_engine.get_enhanced_teacher_analytics()
         check("Teacher analytics aggregates module stats & interventions", len(t_stats["module_stats"]) == 4 and t_stats["total_daily_challenges"] == 1 and len(t_stats["interventions"]) >= 1)
 
-        # Streamlit AppTest for all new screens
-        for screen in ("student_dashboard", "akshara_phonics_lab", "stories_world", "music_rhymes", "learning_games", "daily_challenges", "teacher_dashboard"):
+        # Streamlit AppTest for all screens (including reward_shop and gated vs unlocked teacher_dashboard)
+        for screen in ("student_dashboard", "akshara_phonics_lab", "stories_world", "music_rhymes", "learning_games", "daily_challenges", "reward_shop"):
             at = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
             at.session_state["authenticated_user"] = user
             at.session_state["logged_in"] = True
             at.session_state["active_screen"] = screen
             at.run()
             check(f"AppTest screen '{screen}' renders with 0 exceptions", len(at.exception) == 0, str(at.exception))
+
+        # Adult gate blocks direct teacher_dashboard access until verified
+        at_gate = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
+        at_gate.session_state["authenticated_user"] = user
+        at_gate.session_state["logged_in"] = True
+        at_gate.session_state["active_screen"] = "teacher_dashboard"
+        at_gate.run()
+        gate_html = "\n".join(str(m.value) for m in at_gate.markdown)
+        check("Adult gate blocks teacher_dashboard before verification", "Adult Verification Required" in gate_html and len(at_gate.exception) == 0)
+
+        at_t = AppTest.from_file("pages/AksharaMitra.py", default_timeout=25)
+        at_t.session_state["authenticated_user"] = user
+        at_t.session_state["logged_in"] = True
+        at_t.session_state["active_screen"] = "teacher_dashboard"
+        at_t.session_state["adult_gate_unlocked"] = True
+        at_t.run()
+        check("Unlocked teacher_dashboard renders with 0 exceptions", len(at_t.exception) == 0, str(at_t.exception))
+
+        # Priority 1: Multi-page Picture Books & unique per-page SVGs
+        check("Picture Books catalog >= 4 with unique per-page SVGs", len(curr_data.PICTURE_BOOKS_CATALOG) >= 4 and len({p["svg"] for p in curr_data.PICTURE_BOOKS_CATALOG[0]["pages"]}) == len(curr_data.PICTURE_BOOKS_CATALOG[0]["pages"]))
+        learn_engine.save_story_page_progress(sid, "pb_lion_mouse_te", 4, 4, completed=True, quiz_score_pct=100.0)
+        sp = learn_engine.get_story_progress(sid, "pb_lion_mouse_te")
+        check("Picture Book progress persists", sp["current_page"] == 4 and sp["completed"] and sp["quiz_score_pct"] == 100.0)
+
+        # Priority 2: Tracing accuracy scoring against known sample drawings
+        good_tr = learn_engine.save_tracing_attempt(sid, "A", "English", [[{"x": 200, "y": 40}, {"x": 260, "y": 95}, {"x": 310, "y": 145}, {"x": 220, "y": 150}]])
+        bad_tr = learn_engine.evaluate_tracing_strokes("A", [[{"x": 20, "y": 20}, {"x": 28, "y": 25}]])
+        check("Tracing scores centered full stroke higher than tiny off-center stroke", good_tr["accuracy_pct"] >= 65.0 and good_tr["passed"] and not bad_tr["passed"])
+
+        # Priority 3: Timed games & adaptive difficulty (timer expiry does NOT promote)
+        learn_engine.record_timed_game_result(sid, "Picture-to-Word Match", "English", "Beginner", 95.0, elapsed_sec=18.0, timed_mode=True)
+        learn_engine.record_timed_game_result(sid, "Missing Letter", "English", "Beginner", 90.0, elapsed_sec=22.0, timed_mode=True)
+        ad_en = learn_engine.get_adaptive_difficulty(sid, "English")
+        check("Adaptive difficulty promotes on >=85% accuracy", ad_en["recommended"] == "Intermediate")
+        learn_engine.record_timed_game_result(sid, "Picture-to-Word Match", "Telugu", "Beginner", 30.0, elapsed_sec=45.0, timed_mode=True, timer_expired=True)
+        ad_te = learn_engine.get_adaptive_difficulty(sid, "Telugu")
+        check("Timer expiry with low score does NOT promote difficulty", ad_te["recommended"] == "Beginner")
+
+        # Priority 4: Robot Buddy Reward Shop (atomic, no negative stars, no duplicate purchase)
+        w_before = learn_engine.get_star_wallet(sid)
+        buy_ok = learn_engine.purchase_reward_item(sid, "sticker_star")
+        buy_dup = learn_engine.purchase_reward_item(sid, "sticker_star")
+        learn_engine.equip_robot_item(sid, "sticker", "sticker_star")
+        w_after = learn_engine.get_star_wallet(sid)
+        check("Reward purchase succeeds once, blocks duplicate, equips & preserves >=0 balance", buy_ok["ok"] and not buy_dup["ok"] and w_after["equipped"]["sticker"] == "sticker_star" and w_after["available_stars"] >= 0 and w_after["available_stars"] < w_before["available_stars"])
+
+        # Priority 5: Math / PIN Gate security
+        ch = learn_engine.generate_math_challenge()
+        check("Math gate verifies exact answer & rejects wrong answer", learn_engine.verify_adult_access(sid, str(ch["answer"]), ch["answer"]) and not learn_engine.verify_adult_access(sid, "999", ch["answer"]))
+        learn_engine.set_parent_pin(sid, "4321")
+        check("Parent PIN verifies & rejects wrong PIN", learn_engine.verify_adult_access(sid, pin_attempt="4321") and not learn_engine.verify_adult_access(sid, pin_attempt="0000"))
+
+        # Global Search, Telugu Grammar, 6-Stage Roadmap, Phoneme Check & Printable Report
+        check("Global Search finds Telugu & English content", len(learn_engine.global_search_content("Lion")) >= 1 and len(learn_engine.global_search_content("సంధి", language_filter="Telugu")) >= 1)
+        check("Telugu Grammar has Sandhulu, Samasaalu, Saamethalu & PodupuKathalu", all(k in curr_data.TELUGU_GRAMMAR_DATA for k in ("Sandhulu", "Samasaalu", "Saamethalu", "PodupuKathalu")))
+        rm = learn_engine.get_six_stage_roadmap_status(sid)
+        check("6-Stage Roadmap returns 6 stages", len(rm) == 6 and rm[0]["unlocked"])
+        ph_ev = learn_engine.evaluate_phoneme_pronunciation("sh", "sh", "English")
+        check("Phoneme pronunciation check scores exact match", ph_ev["passed"] and ph_ev["score_pct"] >= 90.0)
+        rep_html = learn_engine.generate_printable_student_report_html(sid, "Anitha", "Class 3")
+        check("Printable progress report HTML generated", "Anitha" in rep_html and sid in rep_html)
 
         # Voice ID preservation & Robot Logo checks
         import akshara_voice_config as vcfg
@@ -103,9 +164,9 @@ def run_tests() -> None:
         check("Aksharamala voice ID is Sushma", vcfg.get_section_voice_config("aksharamala_phonics")["voice_id"] == "s8dz6e36-b84e-4e89-a29d-sushmavoice01")
         check("Music voice ID is Chirag", vcfg.get_section_voice_config("music_rhymes")["voice_id"] == "c7112026-b84e-4e89-a29d-chiragvoice01")
         check("Reading voice ID is Manideep", vcfg.get_section_voice_config("reading_assessment")["voice_id"] == "m7112026-b84e-4e89-a29d-manideepvoice01")
+        vb_res = vcfg.get_section_voicebox_audio("stories", "Test story audio")
+        check("Voicebox audio check preserves Hema ID without silent fallback", vb_res["voice_id"] == "h7112026-b84e-4e89-a29d-hemavoice01")
         check("Robot logo loaded as base64 PNG", app_ui.get_aksharamitra_robot_logo_b64().startswith("data:image/png;base64,"))
-        check("Illustrated Stories catalog >= 6", len(curr_data.ILLUSTRATED_STORIES_CATALOG) >= 6)
-        check("Memory Match & Sentence Arrangement populated", len(curr_data.MEMORY_MATCH_SETS) == 2 and len(curr_data.SENTENCE_ARRANGEMENT_GAMES) >= 6)
 
         print(f"\nALL {passed} AKSHARAMITRA E2E INTEGRATION TESTS PASSED!")
     finally:

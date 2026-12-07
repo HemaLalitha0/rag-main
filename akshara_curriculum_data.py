@@ -458,3 +458,171 @@ SENTENCE_ARRANGEMENT_GAMES: List[Dict[str, Any]] = [
 ]
 
 
+
+
+# ============================================================================
+# PRIORITY 1: MULTI-PAGE ILLUSTRATED PICTURE BOOKS (STORYWEAVER STYLE)
+# ============================================================================
+
+def _scene_svg(bg_top: str, bg_bot: str, main_emoji: str, side_emoji: str, label: str) -> str:
+    """Generate a unique, colorful SVG scene illustration for each picture-book page."""
+    return f"""
+    <svg viewBox="0 0 600 220" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:210px;border-radius:18px;box-shadow:0 6px 16px rgba(15,23,42,0.12);">
+      <defs>
+        <linearGradient id="g_{abs(hash(label)) % 10000}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="{bg_top}"/>
+          <stop offset="100%" stop-color="{bg_bot}"/>
+        </linearGradient>
+      </defs>
+      <rect width="600" height="220" rx="18" fill="url(#g_{abs(hash(label)) % 10000})"/>
+      <circle cx="85" cy="52" r="28" fill="rgba(255,255,255,0.45)"/>
+      <circle cx="115" cy="56" r="20" fill="rgba(255,255,255,0.45)"/>
+      <circle cx="515" cy="48" r="24" fill="rgba(253,224,71,0.75)"/>
+      <path d="M0 170 Q150 135 300 165 T600 160 L600 220 L0 220 Z" fill="rgba(255,255,255,0.28)"/>
+      <text x="235" y="135" font-size="78" text-anchor="middle">{main_emoji}</text>
+      <text x="385" y="140" font-size="60" text-anchor="middle">{side_emoji}</text>
+      <rect x="18" y="176" width="564" height="30" rx="12" fill="rgba(15,23,42,0.52)"/>
+      <text x="300" y="196" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="Nunito, Noto Sans Telugu, sans-serif">{label}</text>
+    </svg>
+    """
+
+
+PICTURE_BOOKS_CATALOG: List[Dict[str, Any]] = [
+    {
+        "id": "pb_lion_mouse_te",
+        "title": "సింహం మరియు ఎలుక (The Lion & The Mouse)",
+        "language": "Telugu",
+        "category": "Moral Stories",
+        "grade_band": "Classes 1–4",
+        "difficulty": "Beginner",
+        "cover_emoji": "🦁🐁",
+        "pages": [
+            {"page_num": 1, "text": "ఒక పచ్చని అడవిలో పెద్ద సింహం చెట్టు నీడలో హాయిగా నిద్రపోతోంది.", "svg": _scene_svg("#bae6fd", "#86efac", "🦁", "🌳", "Page 1: అడవిలో నిద్రపోతున్న సింహం"), "vocab": "అడవి (Forest) • నీడ (Shade)"},
+            {"page_num": 2, "text": "అప్పుడు ఒక చిన్ని ఎలుక సింహం పైకి ఎక్కి ఆడుకోవడం మొదలుపెట్టింది.", "svg": _scene_svg("#fef3c7", "#fdba74", "🐁", "🦁", "Page 2: సింహంపై ఆడుతున్న ఎలుక"), "vocab": "చిన్ని (Little) • ఆడుకోవడం (Playing)"},
+            {"page_num": 3, "text": "సింహం నిద్ర లేచి కోపంతో ఎలుకను పట్టుకుంది. నన్ను వదిలేయండి అని ఎలుక వేడుకుంది.", "svg": _scene_svg("#fee2e2", "#fca5a5", "🦁", "🙏", "Page 3: ఎలుక వేడుకోలు"), "vocab": "కోపం (Anger) • వేడుకుంది (Pleaded)"},
+            {"page_num": 4, "text": "కొన్ని రోజుల తర్వాత సింహం వేటగాడి వలలో చిక్కుకుంది. ఎలుక వలను కొరికి సింహాన్ని కాపాడింది!", "svg": _scene_svg("#dcfce7", "#6ee7b7", "🕸️", "🐁", "Page 4: వల కొరికి కాపాడిన ఎలుక"), "vocab": "వల (Net) • కాపాడింది (Saved)"},
+        ],
+        "moral": "చిన్నవారైనా సరే సమయానికి పెద్ద సహాయం చేయగలరు.",
+        "comprehension": [
+            {"q": "సింహం ఎక్కడ నిద్రపోతోంది?", "options": ["చెట్టు నీడలో", "నదిలో", "గుహలో", "ఇంట్లో"], "answer": "చెట్టు నీడలో"},
+            {"q": "సింహాన్ని వల నుండి ఎవరు కాపాడారు?", "options": ["చిన్ని ఎలుక", "కుందేలు", "నక్క", "పులి"], "answer": "చిన్ని ఎలుక"},
+        ],
+    },
+    {
+        "id": "pb_monkey_croc_te",
+        "title": "కోతి – మొసలి (Panchatantra Tale)",
+        "language": "Telugu",
+        "category": "Panchatantra",
+        "grade_band": "Classes 3–7",
+        "difficulty": "Intermediate",
+        "cover_emoji": "🐒🐊",
+        "pages": [
+            {"page_num": 1, "text": "నది ఒడ్డున ఉన్న నేరేడు చెట్టుపై ఒక తెలివైన కోతి నివసించేది.", "svg": _scene_svg("#bae6fd", "#6ee7b7", "🐒", "🌳", "Page 1: నేరేడు చెట్టుపై కోతి"), "vocab": "ఒడ్డు (Bank) • తెలివైన (Wise)"},
+            {"page_num": 2, "text": "నదిలో ఉండే మొసలితో కోతికి మంచి స్నేహం ఏర్పడింది. కోతి రోజూ తీయని పండ్లు ఇచ్చేది.", "svg": _scene_svg("#cffafe", "#38bdf8", "🐊", "🍇", "Page 2: మొసలికి పండ్లు ఇచ్చే కోతి"), "vocab": "స్నేహం (Friendship) • తీయని (Sweet)"},
+            {"page_num": 3, "text": "ఒకరోజు మొసలి కోతిని మోసం చేయాలని నది మధ్యలోకి తీసుకెళ్లింది.", "svg": _scene_svg("#e0e7ff", "#818cf8", "🌊", "🐊", "Page 3: నది మధ్యలో మొసలి"), "vocab": "మోసం (Trick) • మధ్యలో (Middle)"},
+            {"page_num": 4, "text": "కోతి తెలివిగా నా గుండె చెట్టు మీదే ఉంది అని చెప్పి తిరిగి చెట్టుపైకి ఎక్కి ప్రాణాలు కాపాడుకుంది!", "svg": _scene_svg("#fef9c3", "#fde047", "🐒", "🎉", "Page 4: తెలివిగా తప్పించుకున్న కోతి"), "vocab": "గుండె (Heart) • ప్రాణాలు (Life)"},
+        ],
+        "moral": "ఆపద సమయంలో భయపడకుండా తెలివిగా ఆలోచించాలి.",
+        "comprehension": [
+            {"q": "కోతి మొసలికి ఏ పండ్లు ఇచ్చేది?", "options": ["నేరేడు పండ్లు", "మామిడి పండ్లు", "అరటి పండ్లు", "ఆపిల్"], "answer": "నేరేడు పండ్లు"},
+            {"q": "కోతి ఎలా తప్పించుకుంది?", "options": ["తెలివిగా ఆలోచించి", "నదిలో ఈది", "అరిచి", "నిద్రపోయి"], "answer": "తెలివిగా ఆలోచించి"},
+        ],
+    },
+    {
+        "id": "pb_thirsty_crow_en",
+        "title": "The Thirsty Crow",
+        "language": "English",
+        "category": "Moral Stories",
+        "grade_band": "Classes 1–4",
+        "difficulty": "Beginner",
+        "cover_emoji": "🐦💧",
+        "pages": [
+            {"page_num": 1, "text": "On a hot summer afternoon, a thirsty crow flew across the fields looking for water.", "svg": _scene_svg("#fef08a", "#fdba74", "🐦", "☀️", "Page 1: Flying in the hot sun"), "vocab": "Thirsty (Needing water) • Fields (Open land)"},
+            {"page_num": 2, "text": "Soon he spotted a tall clay pot under a shady tree, with just a little water at the bottom.", "svg": _scene_svg("#e0f2fe", "#bae6fd", "🏺", "🌳", "Page 2: A tall pot with little water"), "vocab": "Spotted (Saw) • Bottom (Lowest part)"},
+            {"page_num": 3, "text": "The clever crow picked up smooth pebbles one by one and dropped them into the pot.", "svg": _scene_svg("#dcfce7", "#86efac", "🐦", "🪨", "Page 3: Dropping pebbles into the pot"), "vocab": "Pebbles (Small stones) • Clever (Smart)"},
+            {"page_num": 4, "text": "The water rose higher and higher! The crow drank happily and flew away refreshed.", "svg": _scene_svg("#dbeafe", "#60a5fa", "💧", "😊", "Page 4: Water rises to the top!"), "vocab": "Rose (Went up) • Refreshed (Full of energy)"},
+        ],
+        "moral": "Where there is a will, there is a way.",
+        "comprehension": [
+            {"q": "What did the crow drop into the pot?", "options": ["Smooth pebbles", "Dry leaves", "Twigs", "Feathers"], "answer": "Smooth pebbles"},
+            {"q": "What happened when pebbles were dropped?", "options": ["The water rose up", "The pot broke", "The water vanished", "It started raining"], "answer": "The water rose up"},
+        ],
+    },
+    {
+        "id": "pb_wise_tortoise_en",
+        "title": "The Wise Tortoise & The Hare",
+        "language": "English",
+        "category": "Folk Tales",
+        "grade_band": "Classes 2–6",
+        "difficulty": "Intermediate",
+        "cover_emoji": "🐢🐇",
+        "pages": [
+            {"page_num": 1, "text": "A boastful hare teased a gentle tortoise for walking slowly and challenged him to a race.", "svg": _scene_svg("#fce7f3", "#fbcfe8", "🐇", "🐢", "Page 1: The race challenge"), "vocab": "Boastful (Proud) • Challenged (Invited to compete)"},
+            {"page_num": 2, "text": "When the race began, the hare dashed ahead like the wind while the tortoise walked steadily.", "svg": _scene_svg("#fef9c3", "#fde68a", "💨", "🐇", "Page 2: Hare dashes ahead"), "vocab": "Dashed (Ran fast) • Steadily (At a steady pace)"},
+            {"page_num": 3, "text": "Feeling too confident, the hare lay down under a cool tree and fell fast asleep.", "svg": _scene_svg("#e0e7ff", "#c7d2fe", "😴", "🌳", "Page 3: Hare takes a nap"), "vocab": "Confident (Sure) • Nap (Short sleep)"},
+            {"page_num": 4, "text": "The tortoise never stopped! Step by step, he crossed the finish line and won the trophy.", "svg": _scene_svg("#dcfce7", "#34d399", "🐢", "🏆", "Page 4: Tortoise wins the race!"), "vocab": "Trophy (Winner's prize) • Crossed (Passed)"},
+        ],
+        "moral": "Slow and steady wins the race.",
+        "comprehension": [
+            {"q": "Why did the hare lose the race?", "options": ["He stopped to sleep", "He ran the wrong way", "He forgot the path", "He helped the tortoise"], "answer": "He stopped to sleep"},
+            {"q": "How did the tortoise win?", "options": ["By walking steadily without stopping", "By taking a shortcut", "By riding a bicycle", "By waking the hare"], "answer": "By walking steadily without stopping"},
+        ],
+    },
+]
+
+# ============================================================================
+# TELUGU GRAMMAR, PROVERBS (SAAMETHALU) & RIDDLES (PODUPU KATHALU)
+# ============================================================================
+
+TELUGU_GRAMMAR_DATA: Dict[str, List[Dict[str, Any]]] = {
+    "Sandhulu": [
+        {"name": "సవర్ణదీర్ఘ సంధి (Savarna Deergha Sandhi)", "rule": "అ, ఇ, ఉ, ఋ లకు సవర్ణమైన అచ్చులు పరమైతే దీర్ఘం వస్తుంది.", "example": "రామ + ఆలయం = రామాలయం (అ + ఆ = ఆ)", "question": "'విద్యా + అర్థి' కలిపితే ఏమవుతుంది?", "options": ["విద్యార్థి", "విద్యేర్థి", "విద్యోర్థి", "విద్యావతి"], "answer": "విద్యార్థి"},
+        {"name": "గుణ సంధి (Guna Sandhi)", "rule": "అకారానికి ఇ, ఉ, ఋ లు పరమైతే ఏ, ఓ, అర్ లు వస్తాయి.", "example": "మహా + ఈశుడు = మహేశుడు (ఆ + ఈ = ఏ)", "question": "'సూర్య + ఉదయం' ఏ సంధి?", "options": ["గుణ సంధి", "సవర్ణదీర్ఘ సంధి", "ఉత్వ సంధి", "ఇత్వ సంధి"], "answer": "గుణ సంధి"},
+        {"name": "ఉత్వ సంధి (Utva Sandhi)", "rule": "ఉత్తునకు అచ్చు పరమైతే సంధి నిత్యము.", "example": "రాముడు + అతడు = రాముడతడు", "question": "'అతడు + ఎక్కడ' కలిపితే ఏమవుతుంది?", "options": ["అతడెక్కడ", "అతడుక్కడ", "అతడొక్కడ", "అతదాక్కడ"], "answer": "అతడెక్కడ"},
+    ],
+    "Samasaalu": [
+        {"name": "ద్వంద్వ సమాసం (Dvandva Samasam)", "rule": "రెండు పదాలకు సమాన ప్రాధాన్యత ఉంటుంది.", "example": "తల్లిదండ్రులు = తల్లియును తండ్రియును", "question": "'రామలక్ష్మణులు' ఏ సమాసం?", "options": ["ద్వంద్వ సమాసం", "ద్విగు సమాసం", "తత్పురుష సమాసం", "బహువ్రీహి"], "answer": "ద్వంద్వ సమాసం"},
+        {"name": "ద్విగు సమాసం (Dvigu Samasam)", "rule": "మొదటి పదం సంఖ్యను (Number) సూచిస్తుంది.", "example": "ముల్లోకాలు = మూడు లోకాలు", "question": "'సప్తర్షులు' (ఏడుగురు ఋషులు) ఏ సమాసం?", "options": ["ద్విగు సమాసం", "ద్వంద్వ సమాసం", "కర్మధారయ సమాసం", "అవ్యయీభావ"], "answer": "ద్విగు సమాసం"},
+        {"name": "తత్పురుష సమాసం (Tatpurusha Samasam)", "rule": "ఉత్తర పద ప్రాధాన్యత గలది.", "example": "రాజభవనం = రాజు యొక్క భవనం", "question": "'దేశభక్తి' (దేశం పట్ల భక్తి) ఏ సమాసం?", "options": ["తత్పురుష సమాసం", "ద్వంద్వ సమాసం", "ద్విగు సమాసం", "బహువ్రీహి"], "answer": "తత్పురుష సమాసం"},
+    ],
+    "Saamethalu": [
+        {"proverb": "చేతులు కాలాక ఆకులు పట్టుకున్నట్లు", "meaning": "నష్టం జరిగిన తర్వాత జాగ్రత్త పడితే ప్రయోజనం ఉండదు. (Closing the stable door after the horse has bolted.)"},
+        {"proverb": "ఆరోగ్యమే మహాభాగ్యం", "meaning": "మంచి ఆరోగ్యమే అసలైన సంపద. (Health is wealth.)"},
+        {"proverb": "కలిసి ఉంటే కలదు సుఖం", "meaning": "ఐకమత్యంతో ఉంటే అందరూ సంతోషంగా ఉంటారు. (Unity is strength.)"},
+        {"proverb": "అతి సర్వత్ర వర్జయేత్", "meaning": "ఏదైనా మితిమీరి ఉండకూడదు. (Moderation in everything.)"},
+    ],
+    "PodupuKathalu": [
+        {"riddle": "తెల్లని పొలంలో నల్లని విత్తనాలు — చేత్తో చల్లుతారు, నోటితో ఏరుతారు. ఏమిటది?", "options": ["పుస్తకం / అక్షరాలు (Book & Letters)", "మొక్కజొన్న", "ఆకాశం", "వెన్నెల"], "answer": "పుస్తకం / అక్షరాలు (Book & Letters)"},
+        {"riddle": "అడవిలో పుట్టింది, అడవిలో పెరిగింది, మా ఇంటికి వచ్చింది, తైతక్కలాడింది. ఏమిటది?", "options": ["కవ్వం (Churning Stick)", "సింహం", "పులి", "మేఘం"], "answer": "కవ్వం (Churning Stick)"},
+        {"riddle": "కాళ్లు లేవు కానీ నడుస్తుంది, కళ్లు లేవు కానీ ఏడుస్తుంది. ఏమిటది?", "options": ["మేఘం (Cloud)", "నది", "గాలి", "రైలు"], "answer": "మేఘం (Cloud)"},
+    ],
+}
+
+# ============================================================================
+# PRIORITY 4: ROBOT BUDDY REWARD SHOP CATALOG
+# ============================================================================
+
+ROBOT_REWARD_ITEMS: List[Dict[str, Any]] = [
+    {"id": "outfit_space", "name": "Space Explorer Suit", "category": "outfit", "icon": "👨‍🚀", "cost": 5, "desc": "Shiny astronaut badge for your Robot Buddy!"},
+    {"id": "outfit_scholar", "name": "Golden Scholar Cap", "category": "outfit", "icon": "🎓", "cost": 10, "desc": "Wise graduation cap for top readers!"},
+    {"id": "outfit_hero", "name": "Super Reader Cape", "category": "outfit", "icon": "🦸", "cost": 15, "desc": "Heroic cape unlocked by dedicated learners!"},
+    {"id": "sticker_star", "name": "Shining Gold Star", "category": "sticker", "icon": "🌟", "cost": 3, "desc": "Bright star sticker on your buddy card."},
+    {"id": "sticker_lotus", "name": "Telugu Lotus Crest", "category": "sticker", "icon": "🪷", "cost": 6, "desc": "Cultural lotus badge for bilingual stars."},
+    {"id": "sticker_rocket", "name": "Turbo Rocket", "category": "sticker", "icon": "🚀", "cost": 8, "desc": "Blast off to higher reading levels!"},
+    {"id": "theme_sunshine", "name": "Sunshine Sky", "category": "theme", "icon": "☀️", "cost": 0, "desc": "Default cheerful sky-blue & yellow theme."},
+    {"id": "theme_starlight", "name": "Starry Night", "category": "theme", "icon": "🌙", "cost": 12, "desc": "Calm twilight purple & gold buddy frame."},
+    {"id": "theme_forest", "name": "Emerald Forest", "category": "theme", "icon": "🌿", "cost": 12, "desc": "Fresh nature green buddy backdrop."},
+]
+
+# ============================================================================
+# SIX-STAGE PROGRESSIVE LEARNING ROADMAP
+# ============================================================================
+
+SIX_STAGE_ROADMAP: List[Dict[str, Any]] = [
+    {"stage": 1, "title": "Alphabet Recognition", "te": "అక్షర గుర్తింపు", "icon": "🅰️", "screen": "akshara_phonics_lab", "desc": "Master Achulu, Hallulu & English A–Z"},
+    {"stage": 2, "title": "Sounds & Phonics", "te": "శబ్ద & ఫోనిక్స్", "icon": "🔊", "screen": "akshara_phonics_lab", "desc": "Mahaprana pairs, blending & tracing"},
+    {"stage": 3, "title": "Letters & Word Formation", "te": "పద నిర్మాణం", "icon": "🧱", "screen": "learning_games", "desc": "Guninthalu, Ottulu & Word Building"},
+    {"stage": 4, "title": "Vocabulary & Sentences", "te": "పదజాలం & వాక్యాలు", "icon": "📝", "screen": "learning_games", "desc": "Grammar, Riddles & Sentence Order"},
+    {"stage": 5, "title": "Reading Passages & Stories", "te": "కథలు & పఠనం", "icon": "📚", "screen": "stories_world", "desc": "Multi-page Picture Books & Narration"},
+    {"stage": 6, "title": "Comprehension & Fluency", "te": "అవగాహన & వేగం", "icon": "🎙️", "screen": "reading_assessment", "desc": "AI Reading Assessment & Certificates"},
+]

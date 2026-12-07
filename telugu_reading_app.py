@@ -655,6 +655,28 @@ def render_header():
                     st.session_state["active_screen"] = scr
                     st.rerun()
 
+    # Global Bilingual Search Bar (Stories, Letters, Grammar, Rhymes)
+    gs_col1, gs_col2, gs_col3 = st.columns([2.6, 1, 1])
+    with gs_col1:
+        g_query = st.text_input("🔍 Search AksharaMitra:", placeholder="Search Telugu & English stories, letters, grammar, rhymes...", key="global_search_q", label_visibility="collapsed")
+    with gs_col2:
+        g_lang_f = st.selectbox("Lang", ["All", "Telugu", "English"], key="global_search_lang", label_visibility="collapsed")
+    with gs_col3:
+        g_cat_f = st.selectbox("Category", ["All", "Stories", "Letters", "Grammar", "Rhymes"], key="global_search_cat", label_visibility="collapsed")
+    if g_query.strip():
+        g_hits = learn_engine.global_search_content(g_query, language_filter=g_lang_f, category_filter=g_cat_f)
+        if not g_hits:
+            st.caption("No matching lessons or stories found.")
+        else:
+            for hi, hit in enumerate(g_hits[:5]):
+                hc_l, hc_r = st.columns([4, 1])
+                with hc_l:
+                    st.info(f"**[{hit['category']} • {hit['language']}] {hit['title']}** — {hit['snippet']}")
+                with hc_r:
+                    if st.button("Open ➜", key=f"gs_open_{hi}", use_container_width=True):
+                        st.session_state["active_screen"] = hit["screen"]
+                        st.rerun()
+
 
 def render_sidebar():
     """Render professional navigation sidebar with AksharaMitra Robot Logo branding."""
@@ -802,6 +824,11 @@ def render_student_dashboard():
         else '<div style="font-size: 4.5rem; line-height: 1;">🤖</div>'
     )
 
+    wallet = learn_engine.get_star_wallet(student["student_id"])
+    outfit_icons = {"default": "", "outfit_space": "👨‍🚀", "outfit_scholar": "🎓", "outfit_hero": "🦸"}
+    sticker_icons = {"none": "", "sticker_star": "🌟", "sticker_lotus": "🪷", "sticker_rocket": "🚀"}
+    buddy_badge = f"{outfit_icons.get(wallet['equipped']['outfit'], '')} {sticker_icons.get(wallet['equipped']['sticker'], '')}".strip()
+
     # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo & CTA inside
     with st.container():
         st.markdown('<span class="c1-hero-box"></span>', unsafe_allow_html=True)
@@ -823,7 +850,7 @@ def render_student_dashboard():
                 """,
                 unsafe_allow_html=True,
             )
-            hc1, hc2 = st.columns([1.2, 1.2])
+            hc1, hc2, hc3 = st.columns([1.2, 1.1, 1.1])
             with hc1:
                 if st.button("Start Today's Adventure", key="c1_hero_adv_btn", use_container_width=True):
                     st.session_state["active_screen"] = "daily_challenges"
@@ -832,6 +859,10 @@ def render_student_dashboard():
                 if st.button("🎙️ AI Reading Checkup", key="c1_hero_read_btn", use_container_width=True):
                     st.session_state["active_screen"] = "reading_assessment"
                     st.rerun()
+            with hc3:
+                if st.button(f"🛍️ Shop ({wallet['available_stars']} ⭐)", key="c1_hero_shop_btn", use_container_width=True):
+                    st.session_state["active_screen"] = "reward_shop"
+                    st.rerun()
         with h_right:
             st.markdown(
                 f"""
@@ -839,7 +870,10 @@ def render_student_dashboard():
                     <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#fde047; line-height:1.6;">
                         అ<br>ఆ
                     </div>
-                    {robot_img_html}
+                    <div style="text-align:center;">
+                        {robot_img_html}
+                        <div style="font-size:0.85rem; color:#fde047; font-weight:800; margin-top:4px;">{buddy_badge or '🤖 Buddy'}</div>
+                    </div>
                     <div style="text-align:center; font-weight:800; font-size:1.45rem; color:#bae6fd; line-height:1.6;">
                         A<br>B
                     </div>
@@ -937,6 +971,30 @@ def render_student_dashboard():
         if st.button("🎯 Open Daily Challenges", key="feat_open_dc", use_container_width=True):
             st.session_state["active_screen"] = "daily_challenges"
             st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("#### 🗺️ 6-Stage Learning Roadmap (అక్షరాల నుండి కథల వరకు)")
+    roadmap = learn_engine.get_six_stage_roadmap_status(student["student_id"])
+    rm_cols = st.columns(6)
+    for rmi, stg in enumerate(roadmap):
+        with rm_cols[rmi]:
+            bg = "#dcfce7" if stg["completed"] else ("#ffffff" if stg["unlocked"] else "#f1f5f9")
+            bd = "#10b981" if stg["completed"] else ("#3b82f6" if stg["unlocked"] else "#cbd5e1")
+            badge = "✅" if stg["completed"] else ("⚡" if stg["unlocked"] else "🔒")
+            st.markdown(
+                f"""
+                <div style="background:{bg}; border:2px solid {bd}; border-radius:16px; padding:10px; text-align:center; margin-bottom:6px;">
+                  <div style="font-size:1.4rem;">{badge} {stg['icon']}</div>
+                  <div style="font-weight:800; font-size:0.82rem; color:#1e3a8a;">Stage {stg['stage']}: {stg['title']}</div>
+                  <div style="font-size:0.7rem; color:#475569;">{stg['desc']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if stg["unlocked"]:
+                if st.button("Open", key=f"rm_go_{stg['stage']}", use_container_width=True):
+                    st.session_state["active_screen"] = stg["screen"]
+                    st.rerun()
 
     st.markdown("<br>", unsafe_allow_html=True)
     st.markdown("#### Your Reading Overview")
@@ -2637,7 +2695,7 @@ def render_akshara_phonics_lab():
         else:
             te_trace_choices = [a["letter"] for a in engine.TELUGU_ACHULU[:10]] + [h["letter"] for h in engine.TELUGU_HALLULU[:10]]
             chosen_te_l = st.selectbox("Select Telugu letter to trace:", te_trace_choices, key="te_trace_sel")
-            ui_comp.render_writing_pad(chosen_te_l, "Trace slowly along the curves and top Talakattu (తలకట్టు).", pad_id="te_pad")
+            ui_comp.render_tracing_pad_with_scoring(student, chosen_te_l, "Telugu", "Trace slowly along the curves and top Talakattu (తలకట్టు).", pad_id="te_pad")
 
         st.markdown("---")
         g_col1, g_col2 = st.columns([1, 1], gap="large")
@@ -3037,6 +3095,21 @@ def render_parent_dashboard():
             use_container_width=True,
             type="primary",
         )
+        rep_html = learn_engine.generate_printable_student_report_html(student["student_id"], student["name"], student["grade"])
+        st.download_button(
+            label="🖨️ Download Printable Progress Report (.html)",
+            data=rep_html.encode("utf-8"),
+            file_name=f"AksharaMitra_Progress_Report_{student['student_id']}.html",
+            mime="text/html",
+            use_container_width=True,
+        )
+        with st.expander("🔑 Configure Parent/Teacher 4-Digit PIN"):
+            new_pin_val = st.text_input("Set 4-Digit Parent PIN:", type="password", max_chars=8, key="set_parent_pin_in")
+            if st.button("💾 Save Parent PIN", key="btn_save_parent_pin"):
+                if learn_engine.set_parent_pin(student["student_id"], new_pin_val):
+                    st.success("Parent PIN saved securely!")
+                else:
+                    st.error("Please enter at least 4 digits (numbers only).")
 
         uploaded_sync = st.file_uploader("🔄 Upload Offline Practice Log to Synchronize Progress:", type=["json"], key="offline_sync_uploader")
         if uploaded_sync is not None:
@@ -3115,12 +3188,16 @@ def render_main_app():
         ui_comp.render_learning_games_arcade(get_active_authenticated_student())
     elif current_screen == "daily_challenges":
         ui_comp.render_daily_challenges_hub(get_active_authenticated_student())
+    elif current_screen == "reward_shop":
+        ui_comp.render_robot_reward_shop(get_active_authenticated_student())
     elif current_screen == "bilingual_library":
         render_bilingual_library()
     elif current_screen == "teacher_dashboard":
-        render_teacher_dashboard()
+        if ui_comp.render_adult_gate(get_active_authenticated_student(), "Teacher Dashboard"):
+            render_teacher_dashboard()
     elif current_screen == "parent_dashboard":
-        render_parent_dashboard()
+        if ui_comp.render_adult_gate(get_active_authenticated_student(), "Parent Portal"):
+            render_parent_dashboard()
     else:
         render_student_dashboard()
 
