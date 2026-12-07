@@ -703,6 +703,77 @@ def init_auth_tables():
         )
         """
     )
+    # ---- Progressive Levels, Assessments V2, Weekly/Monthly Challenges & Mastery Certificates ----
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_level_progress (
+            student_id TEXT NOT NULL,
+            class_level TEXT NOT NULL,
+            language TEXT NOT NULL,
+            level_num INTEGER NOT NULL,
+            status TEXT DEFAULT 'unlocked',
+            best_score_pct REAL DEFAULT 0.0,
+            attempts INTEGER DEFAULT 0,
+            completed_at TIMESTAMP,
+            PRIMARY KEY (student_id, class_level, language, level_num)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_assessment_attempts_v2 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            class_level TEXT NOT NULL,
+            language TEXT NOT NULL,
+            level_num INTEGER NOT NULL,
+            assessment_type TEXT NOT NULL,
+            score_pct REAL DEFAULT 0.0,
+            total_questions INTEGER DEFAULT 0,
+            correct_answers INTEGER DEFAULT 0,
+            stars_earned INTEGER DEFAULT 0,
+            xp_awarded INTEGER DEFAULT 0,
+            idempotency_key TEXT UNIQUE NOT NULL,
+            details_json TEXT DEFAULT '{}',
+            created_at TIMESTAMP DEFAULT (datetime('now'))
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_challenge_progress (
+            student_id TEXT NOT NULL,
+            period_type TEXT NOT NULL,
+            challenge_key TEXT NOT NULL,
+            period_id TEXT NOT NULL,
+            progress_count INTEGER DEFAULT 0,
+            target_count INTEGER DEFAULT 1,
+            completed INTEGER DEFAULT 0,
+            xp_awarded INTEGER DEFAULT 0,
+            stars_earned INTEGER DEFAULT 0,
+            idempotency_key TEXT UNIQUE,
+            updated_at TIMESTAMP DEFAULT (datetime('now')),
+            PRIMARY KEY (student_id, period_type, challenge_key, period_id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS akshara_certificates (
+            cert_id TEXT PRIMARY KEY,
+            student_id TEXT NOT NULL,
+            cert_type TEXT NOT NULL,
+            class_level TEXT NOT NULL,
+            language TEXT NOT NULL,
+            skill_name TEXT DEFAULT '',
+            title TEXT NOT NULL,
+            verification_hash TEXT NOT NULL,
+            details_json TEXT DEFAULT '{}',
+            issued_at TIMESTAMP DEFAULT (datetime('now')),
+            UNIQUE(student_id, cert_type, class_level, language, skill_name)
+        )
+        """
+    )
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS mockmate_interview_history (

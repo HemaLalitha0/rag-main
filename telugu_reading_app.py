@@ -3171,6 +3171,11 @@ def render_parent_dashboard():
             g = rel.generate_parent_link_code(p_uid, actor_user_id=p_uid)
             st.info(f"Guardian Link Code for `{p_uid}`: `{g['code']}` (Single-use, expires in 72h)")
 
+    import akshara_mastery_engine as mastery_eng
+    p_elig = mastery_eng.check_class_mastery_eligibility(p_uid, student["grade"], "Telugu")
+    p_certs = mastery_eng.get_student_certificates(p_uid)
+    st.caption(f"🎓 Class Mastery Progress ({student['grade']}): **{p_elig['progress_pct']}%** • Earned Certificates: **{len(p_certs)}**")
+
     p1, p2, p3, p4 = st.columns(4)
     with p1:
         st.metric("📖 Completed Assessments", f"{gam['completed_assessments']}")
@@ -3329,7 +3334,11 @@ def render_main_app():
     elif current_screen == "learning_games":
         ui_comp.render_learning_games_arcade(get_active_authenticated_student())
     elif current_screen == "daily_challenges":
-        ui_comp.render_daily_challenges_hub(get_active_authenticated_student())
+        _dc_tab1, _dc_tab2 = st.tabs(["🏆 Levels, Mastery & Certificates", "🎯 Daily Challenges & Badges"])
+        with _dc_tab1:
+            ui_comp.render_progressive_mastery_hub(get_active_authenticated_student())
+        with _dc_tab2:
+            ui_comp.render_daily_challenges_hub(get_active_authenticated_student())
     elif current_screen == "reward_shop":
         ui_comp.render_robot_reward_shop(get_active_authenticated_student())
     elif current_screen == "bilingual_library":

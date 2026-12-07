@@ -11,7 +11,7 @@ import tempfile
 _tmp_db = os.path.join(tempfile.gettempdir(), "akshara_multiuser_music_test.db")
 if os.path.exists(_tmp_db):
     os.remove(_tmp_db)
-os.environ["AKSHARAMITRA_DB_PATH"] = _tmp_db
+os.environ["SHR_AUTH_DB_PATH"] = _tmp_db
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

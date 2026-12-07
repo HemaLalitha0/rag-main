@@ -1918,3 +1918,138 @@ def render_learning_library_world(student: Dict[str, Any]) -> None:
             st.markdown("### 🔁 7-Step Targeted Remedial Practice Queue")
             for d in drills[:5]:
                 st.markdown(f"- **{d['target_item']}** (`{d['error_category']}`) — Current Step: `{d['stage'].upper()}` | Baseline: {d['baseline_score']}% -> Latest: {d['latest_score']}%")
+
+
+def render_progressive_mastery_hub(student: Dict[str, Any]) -> None:
+    """
+    Render the 8-Level Continuous Learning Pathway, Multi-Type Class Assessments,
+    Daily/Weekly/Monthly Challenges, Achievement Center, and Dual Certificate Hub.
+    """
+    import html
+    import akshara_mastery_engine as mastery_eng
+    import akshara_curriculum_library as curr_lib
+
+    sid = str(student.get("student_id") or "")
+    sname = str(student.get("name") or "Explorer")
+    cls_lvl = str(st.session_state.get("selected_grade") or student.get("grade") or "Class 4")
+    if cls_lvl not in curr_lib.ALL_CLASS_LEVELS:
+        cls_lvl = "Class 4"
+
+    ds.render_module_hero(
+        f"🏆 {cls_lvl} Learning Levels, Challenges & Mastery Pathway",
+        "Continuous Level 1 -> Level 8 Progression • Daily, Weekly & Monthly Challenges • Skill & Class Mastery Certificates",
+        badge_text="CONCEPT 1 • CONTINUOUS MASTERY UNIVERSE",
+        icon="🏆",
+    )
+
+    c1, c2 = st.columns(2)
+    with c1:
+        p_cls = st.selectbox("🎓 Pathway Class:", curr_lib.ALL_CLASS_LEVELS, index=curr_lib.ALL_CLASS_LEVELS.index(cls_lvl), key="mast_cls_sel")
+    with c2:
+        p_lang = st.selectbox("🌐 Pathway Language:", ["English", "Telugu"], key="mast_lang_sel")
+
+    tab_levels, tab_chal, tab_certs = st.tabs([
+        "🚀 1. 8-Level Continuous Pathway",
+        "🔥 2. Daily, Weekly & Monthly Challenges",
+        "📜 3. Achievement & Certificate Center",
+    ])
+
+    with tab_levels:
+        levels = mastery_eng.get_progressive_levels_for_student(sid, p_cls, p_lang)
+        cols = st.columns(4)
+        for idx, lv in enumerate(levels):
+            with cols[idx % 4]:
+                st_col = "#20c997" if lv["status"] == "completed" else ("#0099e5" if lv["status"] in ("unlocked", "in_progress") else "#94a3b8")
+                icon = "✅" if lv["status"] == "completed" else ("🔓" if lv["status"] in ("unlocked", "in_progress") else "🔒")
+                st.markdown(
+                    f"""
+                    <div style="background:#ffffff; border:2px solid {st_col}; border-radius:16px; padding:10px 12px; margin-bottom:8px;">
+                        <div style="font-weight:800; color:{st_col}; font-size:0.85rem;">{icon} Level {lv['level']}: {html.escape(lv['name'])}</div>
+                        <div style="font-size:0.78rem; color:#475569;">Best: {lv['best_score_pct']}% • {lv['attempts']} try</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+        unlocked_nums = [lv["level"] for lv in levels if lv["status"] != "locked"] or [1]
+        default_lv = int(st.session_state.get("active_pathway_level", unlocked_nums[-1]))
+        if default_lv not in unlocked_nums:
+            default_lv = unlocked_nums[-1]
+        sel_lv = st.selectbox("Select Active Level Assessment:", unlocked_nums, index=unlocked_nums.index(default_lv), format_func=lambda n: f"Level {n} — {next(l['name'] for l in levels if l['level']==n)}", key="mast_lv_pick")
+
+        qs = mastery_eng.get_level_assessment_questions(p_cls, p_lang, sel_lv)
+        ans_map: Dict[str, str] = {}
+        for q in qs:
+            ans_map[q["id"]] = st.radio(q["prompt"], q["options"], key=f"mast_q_{q['id']}")
+
+        if st.button(f"📝 Submit Level {sel_lv} Assessment", key="mast_submit_btn", type="primary"):
+            res = mastery_eng.evaluate_and_save_level_assessment(sid, p_cls, p_lang, sel_lv, ans_map, qs)
+            st.session_state["last_level_result"] = res
+
+        last_res = st.session_state.get("last_level_result")
+        if last_res:
+            if last_res["passed"]:
+                st.success(f"🌟 {last_res['feedback_message']} (+{last_res['xp_awarded']} XP, +{last_res['stars_earned']} Stars)")
+                if last_res.get("next_unlocked_level"):
+                    nxt = last_res["next_unlocked_level"]
+                    if st.button(f"➡️ Continue to Level {nxt}", key="mast_next_lvl_btn", type="primary"):
+                        st.session_state["active_pathway_level"] = nxt
+                        st.session_state.pop("last_level_result", None)
+                        st.rerun()
+            else:
+                st.info(f"💪 {last_res['feedback_message']}")
+                for m in last_res.get("mistakes", []):
+                    st.caption(f"• Tip: {m['explanation']}")
+
+    with tab_chal:
+        wm = mastery_eng.get_weekly_and_monthly_challenges(sid)
+        st.markdown(f"### 📅 Weekly 7-Day Pathway (`{wm['week_id']}`) — {wm['weekly_completed_count']}/7 Completed")
+        for w in wm["weekly"]:
+            wc1, wc2 = st.columns([3.5, 1])
+            with wc1:
+                st.markdown(f"{'✅' if w['completed'] else '⬜'} **Day {w['day']}: {w['title']}**")
+            with wc2:
+                if not w["completed"] and st.button("Complete", key=f"wk_btn_{w['key']}"):
+                    mastery_eng.increment_period_challenge(sid, "weekly", w["key"], 1, 1, 25, 2)
+                    st.rerun()
+
+        st.markdown(f"### 🗓️ Monthly Learning Journeys (`{wm['month_id']}`) — {wm['monthly_completed_count']}/{len(wm['monthly'])} Completed")
+        for m in wm["monthly"]:
+            st.progress(min(1.0, m["progress"] / max(1, m["target"])), text=f"{m['title']} ({m['progress']}/{m['target']})")
+
+    with tab_certs:
+        elig = mastery_eng.check_class_mastery_eligibility(sid, p_cls, p_lang)
+        st.markdown(f"### 🏆 Class Mastery Progress ({p_cls} • {p_lang}): **{elig['progress_pct']}%**")
+        st.progress(min(1.0, elig["progress_pct"] / 100.0))
+        for cr in elig["completed_requirements"]:
+            st.markdown(f"- ✅ {cr}")
+        for rr in elig["remaining_requirements"]:
+            st.markdown(f"- ⏳ {rr}")
+
+        c_btn1, c_btn2 = st.columns(2)
+        with c_btn1:
+            if st.button("🌟 Claim Skill Achievement Certificate (Reading)", key="btn_claim_skill_cert"):
+                sc = mastery_eng.issue_skill_certificate(sid, p_cls, p_lang, "reading_accuracy")
+                if sc.get("issued"):
+                    st.success(f"Issued: {sc['certificate']['title']}")
+                else:
+                    st.info(sc.get("reason", "Complete more skill practice first."))
+        with c_btn2:
+            if st.button("🎓 Claim Class Mastery Certificate", key="btn_claim_class_cert", type="primary", disabled=not elig["eligible"]):
+                mc = mastery_eng.issue_class_mastery_certificate(sid, p_cls, p_lang)
+                if mc.get("issued"):
+                    st.balloons()
+                    st.success(f"Congratulations! Earned {mc['certificate']['title']}")
+
+        certs = mastery_eng.get_student_certificates(sid)
+        if certs:
+            st.markdown("### 🎖️ My Earned Certificates")
+            for c in certs:
+                dl_html = mastery_eng.render_certificate_html(c, sname)
+                st.download_button(
+                    f"📥 Download {c['title']} ({c['cert_id']})",
+                    data=dl_html.encode("utf-8"),
+                    file_name=f"{c['cert_id']}.html",
+                    mime="text/html",
+                    key=f"dl_{c['cert_id']}",
+                )
