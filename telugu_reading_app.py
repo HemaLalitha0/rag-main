@@ -947,18 +947,24 @@ def render_student_dashboard():
                 unsafe_allow_html=True,
             )
 
-    # Overlapping 4-Icon White Trust Strip (matching reference)
-    st.markdown(
-        """
-        <div style="background:#ffffff; border-radius:22px; padding:14px 20px; margin:14px 0 18px 0; box-shadow:0 8px 24px rgba(15,23,42,0.08); display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; text-align:center;">
-            <div><div style="font-size:1.5rem;">📚</div><b style="color:#1e3a8a;font-size:0.9rem;">Play &amp; Learn</b><div style="font-size:0.76rem;color:#64748b;">Learning through stories &amp; play</div></div>
-            <div><div style="font-size:1.5rem;">🛡️</div><b style="color:#1e3a8a;font-size:0.9rem;">Safe Environment</b><div style="font-size:0.76rem;color:#64748b;">Child-safe Telugu &amp; English</div></div>
-            <div><div style="font-size:1.5rem;">👩‍🏫</div><b style="color:#1e3a8a;font-size:0.9rem;">Expert Teachers &amp; AI</b><div style="font-size:0.76rem;color:#64748b;">Verified reading support</div></div>
-            <div><div style="font-size:1.5rem;">💖</div><b style="color:#1e3a8a;font-size:0.9rem;">Happy Readers</b><div style="font-size:0.76rem;color:#64748b;">Building confidence daily</div></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    # Overlapping Orange Mascot + 4-Icon White Trust Strip (matching reference)
+    orange_uri = _hs_uri("orange_mascot.png")
+    om_col, strip_col = st.columns([0.55, 3.45], gap="small")
+    with om_col:
+        if orange_uri:
+            st.markdown(f'<div style="text-align:center; margin-top:6px;"><img src="{orange_uri}" alt="AksharaMitra Mascot" style="width:100%; max-width:96px; border-radius:18px;" /></div>', unsafe_allow_html=True)
+    with strip_col:
+        st.markdown(
+            """
+            <div style="background:#ffffff; border-radius:22px; padding:14px 20px; margin:14px 0 18px 0; box-shadow:0 8px 24px rgba(15,23,42,0.08); display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; text-align:center;">
+                <div><div style="font-size:1.5rem;">📚</div><b style="color:#1e3a8a;font-size:0.9rem;">Play &amp; Learn</b><div style="font-size:0.76rem;color:#64748b;">Learning through stories &amp; play</div></div>
+                <div><div style="font-size:1.5rem;">🛡️</div><b style="color:#1e3a8a;font-size:0.9rem;">Safe Environment</b><div style="font-size:0.76rem;color:#64748b;">Child-safe Telugu &amp; English</div></div>
+                <div><div style="font-size:1.5rem;">👩‍🏫</div><b style="color:#1e3a8a;font-size:0.9rem;">Expert Teachers &amp; AI</b><div style="font-size:0.76rem;color:#64748b;">Verified reading support</div></div>
+                <div><div style="font-size:1.5rem;">💖</div><b style="color:#1e3a8a;font-size:0.9rem;">Happy Readers</b><div style="font-size:0.76rem;color:#64748b;">Building confidence daily</div></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     if is_new_user:
         st.info(
@@ -1052,16 +1058,22 @@ def render_student_dashboard():
         st.markdown(
             f"""
             <div style="padding:10px 4px;">
-                <h2 style="margin:0 0 8px 0; color:#1e3a8a; font-family:Fredoka,sans-serif; font-size:1.7rem; line-height:1.2;">
-                    Stay Connected<br>With <span style="color:#ec4899;">AksharaMitra</span>
+                <h2 style="margin:0 0 8px 0; color:#1e3a8a; font-family:Fredoka,sans-serif; font-size:1.75rem; line-height:1.2;">
+                    Stay Connected<br>With <span style="color:#ec4899;">Our App</span>
                 </h2>
-                <p style="color:#475569; font-size:0.92rem; line-height:1.5;">
-                    Track reading sessions, pronunciation accuracy, earned badges, and teacher homework — all in one place.
+                <p style="color:#475569; font-size:0.94rem; line-height:1.5;">
+                    Get updates, lessons, reading progress and more &ndash; all in one place.
                 </p>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
-                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:8px 12px; font-size:0.82rem;"><b>Sessions:</b> {summary['sessions_started']}</div>
-                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:8px 12px; font-size:0.82rem;"><b>Assessments:</b> {summary['completed_assessments']}</div>
-                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:14px; padding:8px 12px; font-size:0.82rem;"><b>Badges:</b> {summary['achievements_earned']}</div>
+                <div style="margin-top:10px;">
+                    <a href="https://aksharamitra.shrtrinity.io" target="_blank" style="display:inline-block; background:#0f172a; color:#ffffff; text-decoration:none; padding:9px 18px; border-radius:12px; font-weight:800; font-size:0.86rem;">
+                        🌐 Visit aksharamitra.shrtrinity.io
+                    </a>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:12px; padding:6px 10px; font-size:0.78rem;"><b>Sessions:</b> {summary['sessions_started']}</div>
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:12px; padding:6px 10px; font-size:0.78rem;"><b>Assessments:</b> {summary['completed_assessments']}</div>
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:12px; padding:6px 10px; font-size:0.78rem;"><b>Badges:</b> {summary['achievements_earned']}</div>
+                    <div style="background:#ffffff; border:1.5px solid #bae6fd; border-radius:12px; padding:6px 10px; font-size:0.78rem;"><b>Progress:</b> {int(round(summary['reading_progress_pct']))}%</div>
                 </div>
             </div>
             """,
@@ -1087,10 +1099,18 @@ def render_student_dashboard():
             st.session_state["active_screen"] = "bilingual_library"
             st.rerun()
 
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("#### Your Reading Overview")
+    st.markdown(
+        """
+        <div style="background:#ffffff; border-radius:22px; padding:12px 20px; margin:14px 0 6px 0; box-shadow:0 8px 22px rgba(15,23,42,0.08); display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; text-align:center;">
+            <div><span style="font-size:1.25rem;">🍎</span> <b style="color:#1e3a8a;font-size:0.88rem;">Bilingual Lessons</b></div>
+            <div><span style="font-size:1.25rem;">🎙️</span> <b style="color:#1e3a8a;font-size:0.88rem;">Voice AI Support</b></div>
+            <div><span style="font-size:1.25rem;">🛡️</span> <b style="color:#1e3a8a;font-size:0.88rem;">Safe &amp; Verified</b></div>
+            <div><span style="font-size:1.25rem;">🔔</span> <b style="color:#1e3a8a;font-size:0.88rem;">Regular Updates</b></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    return
     # 4-Column Highlights (100% real user DB records, starting at 0 for new users)
     c1, c2, c3, c4 = st.columns(4)
     with c1:
@@ -3290,16 +3310,53 @@ def render_parent_dashboard():
 # 9. FOOTER & MAIN ORCHESTRATOR
 # ============================================================================
 def render_footer():
-    """Render Concept 1 Berry Blue Footer (#0099e5)."""
+    """Render Exact Reference-Style Bright Sky-Blue Footer (#008fd5) with SHR Trinity Contact & Mascot."""
+    import base64 as _fb64
+    fm_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "homescreen", "footer_mascot.png")
+    fm_html = ""
+    if os.path.exists(fm_path):
+        with open(fm_path, "rb") as _fmf:
+            fm_uri = "data:image/png;base64," + _fb64.b64encode(_fmf.read()).decode("utf-8")
+        fm_html = f'<img src="{fm_uri}" alt="AksharaMitra Mascot" style="width:125px; border-radius:16px;" />'
+
     st.markdown(
-        """
-        <div style="margin-top: 36px; padding: 22px 26px; background: #0099e5; color: #ffffff; border-radius: 20px; border-top: 4px solid #ffd43b; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 0.88rem; box-shadow: 0 8px 20px rgba(0,153,229,0.22);">
-            <div>
-                <b style="font-size: 1.1rem; color: #ffffff;">📖 AksharaMitra (అక్షరమిత్ర) — Playful Learning Universe by SHR Trinity</b><br>
-                <span style="color: #e0f2fe;">Multilingual Telugu &amp; English Learning Platform (Pre-Primary – Class 10)</span>
+        f"""
+        <div style="margin-top: 24px; padding: 28px 26px 18px 26px; background: linear-gradient(180deg, #0099e5 0%, #0077b6 100%); color: #ffffff; border-radius: 26px 26px 0 0; box-shadow: 0 -4px 20px rgba(0,153,229,0.18);">
+            <div style="display:grid; grid-template-columns:1.3fr 0.85fr 0.95fr 1.25fr 0.75fr; gap:18px; align-items:start;">
+                <div>
+                    <div style="font-family:'Fredoka',sans-serif; font-size:1.35rem; font-weight:800; color:#ffffff;">📖 AksharaMitra</div>
+                    <div style="font-size:0.76rem; color:#fde047; font-weight:700; margin-bottom:8px;">BY SHR TRINITY • అక్షరమిత్ర</div>
+                    <p style="font-size:0.82rem; color:#e0f2fe; line-height:1.5; margin:0;">
+                        Nurturing young readers with love, AI &amp; quality Telugu and English learning every day.
+                    </p>
+                </div>
+                <div>
+                    <div style="font-weight:800; font-size:0.92rem; margin-bottom:8px; color:#ffffff;">Quick Links</div>
+                    <div style="font-size:0.8rem; color:#e0f2fe; line-height:1.8;">
+                        Home<br>Our Programs<br>Activities<br>Stories<br>Help Guide
+                    </div>
+                </div>
+                <div>
+                    <div style="font-weight:800; font-size:0.92rem; margin-bottom:8px; color:#ffffff;">Information</div>
+                    <div style="font-size:0.8rem; color:#e0f2fe; line-height:1.8;">
+                        Reading Assessment<br>Music &amp; Rhymes<br>Teacher Portal<br>Parent Portal<br>Mastery Certificates
+                    </div>
+                </div>
+                <div>
+                    <div style="font-weight:800; font-size:0.92rem; margin-bottom:8px; color:#ffffff;">Contact Us</div>
+                    <div style="font-size:0.8rem; color:#e0f2fe; line-height:1.85;">
+                        📞 +91-XXXXXXXXXX (SHR Trinity)<br>
+                        ✉️ contact@shrtrinity.io<br>
+                        🌐 <a href="https://aksharamitra.shrtrinity.io" target="_blank" style="color:#fde047; text-decoration:none; font-weight:700;">aksharamitra.shrtrinity.io</a><br>
+                        📺 YouTube: <b>@SHRTrinity</b> &bull; 📸 Instagram: <b>@shrtrinity</b>
+                    </div>
+                </div>
+                <div style="text-align:center;">
+                    {fm_html}
+                </div>
             </div>
-            <div style="color: #fde047; font-weight: 700;">
-                Every Child Heard. Every Reader Empowered. • ప్రతి చిన్నారి స్వరం వినిపించాలి
+            <div style="border-top:1px solid rgba(255,255,255,0.22); margin-top:16px; padding-top:10px; text-align:center; font-size:0.78rem; color:#e0f2fe;">
+                &copy; 2026 SHR Trinity &bull; AksharaMitra (అక్షరమిత్ర). Every Child Heard. Every Reader Empowered.
             </div>
         </div>
         """,
