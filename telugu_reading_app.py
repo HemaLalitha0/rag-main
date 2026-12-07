@@ -111,19 +111,16 @@ def inject_custom_styles():
             border-color: #e11d48 !important;
             box-shadow: 0 4px 0 #be123c !important;
         }
-        /* Floating White Pill Top Nav Bar (Rainbow Storybook) */
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) {
+        /* Floating White Pill Top Nav Bar (Guaranteed .st-key-* selectors in Streamlit 1.56) */
+        .st-key-c1_pill_nav {
             background: #ffffff;
             border-radius: 999px;
             padding: 8px 20px;
-            box-shadow: 0 8px 24px rgba(244, 63, 94, 0.12);
+            box-shadow: 0 8px 24px rgba(244, 63, 94, 0.14);
             margin-bottom: 14px;
             border: 2px solid #fecdd3;
         }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] {
-            align-items: center !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) button {
+        .st-key-c1_pill_nav button {
             border-radius: 999px !important;
             color: #ffffff !important;
             border: none !important;
@@ -131,24 +128,24 @@ def inject_custom_styles():
             padding: 6px 10px !important;
             box-shadow: 0 3px 0 rgba(15,23,42,0.16) !important;
         }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button { background: #f43f5e !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button { background: #f97316 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button { background: #10b981 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button { background: #3b82f6 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(6) button { background: #8b5cf6 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(7) button { background: #0f172a !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(8) button { background: #0d9488 !important; }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-pill-nav) div[data-testid="stHorizontalBlock"] > div:nth-child(9) button { background: #ec4899 !important; }
+        .st-key-top_pill_student_dashboard button { background: #f43f5e !important; }
+        .st-key-top_pill_akshara_phonics_lab button { background: #f97316 !important; }
+        .st-key-top_pill_stories_world button { background: #10b981 !important; }
+        .st-key-top_pill_learning_games button { background: #3b82f6 !important; }
+        .st-key-top_pill_music_rhymes button { background: #8b5cf6 !important; }
+        .st-key-top_pill_teacher_dashboard button { background: #0f172a !important; }
+        .st-key-top_pill_parent_dashboard button { background: #0d9488 !important; }
+        .st-key-top_pill_help_guide button { background: #ec4899 !important; }
 
         /* Hero Banner Box (Rainbow Storybook Gradient) */
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) {
+        .st-key-c1_hero_box {
             background: linear-gradient(135deg, #f43f5e 0%, #f97316 55%, #f59e0b 100%) !important;
             border-radius: 26px !important;
             padding: 22px 28px !important;
             box-shadow: 0 12px 28px rgba(244, 63, 94, 0.22) !important;
             margin-bottom: 16px !important;
         }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-hero-box) button {
+        .st-key-c1_hero_box button {
             background: #ffffff !important;
             color: #e11d48 !important;
             border: none !important;
@@ -160,7 +157,7 @@ def inject_custom_styles():
         }
 
         /* 5 Pastel Rainbow Storybook Category Cards */
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) button {
+        .st-key-c1_cat_cards button {
             min-height: 112px !important;
             border-radius: 22px !important;
             color: #0f172a !important;
@@ -169,21 +166,11 @@ def inject_custom_styles():
             white-space: pre-line !important;
             line-height: 1.35 !important;
         }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(1) button {
-            background: #ffe4e6 !important; border: 2px solid #fb7185 !important; box-shadow: 0 5px 0 #fb7185 !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(2) button {
-            background: #fef3c7 !important; border: 2px solid #fbbf24 !important; box-shadow: 0 5px 0 #f59e0b !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(3) button {
-            background: #dcfce7 !important; border: 2px solid #34d399 !important; box-shadow: 0 5px 0 #10b981 !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(4) button {
-            background: #e0f2fe !important; border: 2px solid #38bdf8 !important; box-shadow: 0 5px 0 #0284c7 !important;
-        }
-        div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .c1-cat-cards) div[data-testid="stHorizontalBlock"] > div:nth-child(5) button {
-            background: #f3e8ff !important; border: 2px solid #a78bfa !important; box-shadow: 0 5px 0 #8b5cf6 !important;
-        }
+        .st-key-c1_cat_0 button { background: #ffe4e6 !important; border: 2px solid #fb7185 !important; box-shadow: 0 5px 0 #fb7185 !important; }
+        .st-key-c1_cat_1 button { background: #fef3c7 !important; border: 2px solid #fbbf24 !important; box-shadow: 0 5px 0 #f59e0b !important; }
+        .st-key-c1_cat_2 button { background: #dcfce7 !important; border: 2px solid #34d399 !important; box-shadow: 0 5px 0 #10b981 !important; }
+        .st-key-c1_cat_3 button { background: #e0f2fe !important; border: 2px solid #38bdf8 !important; box-shadow: 0 5px 0 #0284c7 !important; }
+        .st-key-c1_cat_4 button { background: #f3e8ff !important; border: 2px solid #a78bfa !important; box-shadow: 0 5px 0 #8b5cf6 !important; }
 
         /* Global Typography */
         html, body, [class*="css"] {
@@ -637,8 +624,7 @@ def render_header():
         if robot_uri
         else '<span style="font-size: 1.8rem;">🤖</span>'
     )
-    with st.container():
-        st.markdown('<span class="c1-pill-nav"></span>', unsafe_allow_html=True)
+    with st.container(key="c1_pill_nav"):
         nav_cols = st.columns([2.0, 0.78, 0.78, 0.78, 0.78, 0.78, 0.85, 0.82, 0.72])
         with nav_cols[0]:
             st.markdown(
@@ -866,8 +852,7 @@ def render_student_dashboard():
     buddy_badge = f"{outfit_icons.get(wallet['equipped']['outfit'], '')} {sticker_icons.get(wallet['equipped']['sticker'], '')}".strip()
 
     # Concept 1: Sunshine Storytelling World Hero Banner with Robot Mascot Logo & CTA inside
-    with st.container():
-        st.markdown('<span class="c1-hero-box"></span>', unsafe_allow_html=True)
+    with st.container(key="c1_hero_box"):
         h_left, h_right = st.columns([1.6, 1], gap="medium")
         with h_left:
             st.markdown(
@@ -924,8 +909,7 @@ def render_student_dashboard():
         )
 
     # 5 Chunky Colorful 3D Category Cards (Concept 1 exact layout)
-    with st.container():
-        st.markdown('<span class="c1-cat-cards"></span>', unsafe_allow_html=True)
+    with st.container(key="c1_cat_cards"):
         cat_cols = st.columns(5)
         cat_cards = [
             ("అ\nTelugu\nLetters", "akshara_phonics_lab"),
