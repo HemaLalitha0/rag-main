@@ -2829,7 +2829,7 @@ def render_akshara_phonics_lab():
         st.markdown("#### 🅰️ Interactive అచ్చులు (Achulu) & హల్లులు (Hallulu) — Tap Any Letter to Hear!")
         te_mode = st.radio(
             "Explore Telugu Letters:",
-            ["🎴 Flashcard Carousel", "అచ్చులు (Achulu - 16)", "హల్లులు (Hallulu - 36)", "అల్పప్రాణ vs మహాప్రాణ (Pronunciation Pairs)", "✍️ Telugu Writing Pad"],
+            ["అచ్చులు (Achulu - 16)", "హల్లులు (Hallulu - 36)", "🎴 Flashcard Carousel", "అల్పప్రాణ vs మహాప్రాణ (Pronunciation Pairs)", "✍️ Telugu Writing Pad"],
             horizontal=True,
             key="te_lab_mode",
         )
