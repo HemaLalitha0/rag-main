@@ -41,22 +41,23 @@ def get_section_voice_config(section_key: str) -> Dict[str, str]:
 
 def get_section_voicebox_audio(section_key: str, text: str) -> Dict[str, Any]:
     """
-    Synthesize or retrieve pre-cached WAV audio using the section's exact preserved Voicebox ID.
-    Never substitutes any other voice or silently falls back to browser speech.
+    Synthesize or retrieve pre-cached WAV audio using the exact same Voicebox path
+    as MockMate (`audio_service.synthesize_interviewer_turn_audio_detailed`) locked
+    to the section's preserved Voicebox ID. Never substitutes any other voice.
     """
     cfg = get_section_voice_config(section_key)
-    daemon_up = False
+    vb_online = False
     try:
-        daemon_up = VoiceboxClient().is_http_server_running()
+        vb_online = VoiceboxClient().is_running()
     except Exception:
-        daemon_up = False
+        vb_online = False
 
+    err_detail = ""
     try:
         import audio_service
         res = audio_service.synthesize_interviewer_turn_audio_detailed(
             text=text,
             voice_profile_id=cfg["voice_id"],
-            allow_live_generation=daemon_up,
         )
         wav = res.get("audio_bytes")
         if wav:
@@ -66,21 +67,23 @@ def get_section_voicebox_audio(section_key: str, text: str) -> Dict[str, Any]:
                 "source": res.get("source", "voicebox_cache"),
                 "voice_name": cfg["voice_name"],
                 "voice_id": cfg["voice_id"],
+                "daemon_online": vb_online,
                 "message": f"Playing preserved Voicebox voice: {cfg['voice_name']}",
             }
-    except Exception:
-        pass
+    except Exception as exc:
+        err_detail = str(exc)
 
+    detail_suffix = f" Details: {err_detail}" if err_detail else ""
     return {
         "status": "voicebox_unavailable",
         "wav_bytes": None,
         "source": "none",
         "voice_name": cfg["voice_name"],
         "voice_id": cfg["voice_id"],
-        "daemon_online": daemon_up,
+        "daemon_online": vb_online,
         "message": (
             f"Voicebox audio for {cfg['voice_name']} ({cfg['voice_id']}) is currently unavailable "
-            f"(daemon 127.0.0.1:17493 {'online, no cached clip' if daemon_up else 'offline'}). "
+            f"(engine {'online, no cached clip' if vb_online else 'offline'}).{detail_suffix} "
             "No fallback voice substituted."
         ),
     }
