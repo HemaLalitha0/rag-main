@@ -43,18 +43,116 @@ def get_module_svg_badge(kind: str) -> str:
     return badges.get(kind, badges["reading"])
 
 
+def is_young_class(class_level: str) -> bool:
+    """True for Pre-Primary through Class 5 (Playful Kids UI), False for Class 6–10 (Professional UI)."""
+    return (class_level or "Class 4") in {
+        "Pre-Primary", "Nursery", "LKG", "UKG",
+        "Class 1", "Class 2", "Class 3", "Class 4", "Class 5",
+    }
+
+
+def inject_age_adaptive_theme(class_level: str) -> None:
+    """Apply colorful playful 3D-card theme for <= Class 5, or clean professional scholar theme for > Class 5."""
+    young = is_young_class(class_level)
+    if young:
+        css = """
+        <style>
+        .stApp {
+            background: linear-gradient(180deg, #f6f4ff 0%, #ffffff 48%, #f4fbfa 100%) !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 22px !important;
+        }
+        .ak-ref-topic-card {
+            background: #ffffff;
+            border: 1.5px solid #ede9fe;
+            border-radius: 20px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            box-shadow: 0 8px 22px rgba(124, 92, 252, 0.09);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .ak-ref-pill {
+            display: inline-block;
+            background: #ede9fe;
+            color: #6d28d9;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 800;
+        }
+        </style>
+        """
+    else:
+        css = """
+        <style>
+        .stApp {
+            background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 12px !important;
+        }
+        .ak-ref-topic-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-left: 4px solid #1e3a8a;
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .ak-ref-pill {
+            display: inline-block;
+            background: #e2e8f0;
+            color: #0f172a;
+            padding: 3px 10px;
+            border-radius: 6px;
+            font-size: 0.74rem;
+            font-weight: 700;
+        }
+        </style>
+        """
+    st.markdown(css, unsafe_allow_html=True)
+
+
 def render_module_hero(title: str, subtitle: str, badge_text: str = "AKSHARAMITRA LEARNING UNIVERSE", icon: str = "✨") -> None:
-    """Render a unified Concept 1 Berry-Blue-to-Mint playful gradient header across every module."""
+    """Render an age-adaptive header: playful purple/teal for <= Class 5 or crisp professional slate for > Class 5."""
+    active_cls = str(st.session_state.get("selected_grade") or "Class 4")
+    young = is_young_class(active_cls)
+    if young:
+        grad = "linear-gradient(135deg, #7c5cfc 0%, #6342f5 52%, #5ec6bd 100%)"
+        shadow = "0 12px 28px rgba(124, 92, 252, 0.24)"
+        border_b = "4px solid #ffd43b"
+        badge_bg = "#ffd43b"
+        badge_fg = "#0f172a"
+        radius = "24px"
+        sub_fg = "#f3e8ff"
+    else:
+        grad = "linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%)"
+        shadow = "0 8px 20px rgba(15, 23, 42, 0.16)"
+        border_b = "3px solid #38bdf8"
+        badge_bg = "#e0f2fe"
+        badge_fg = "#0f172a"
+        radius = "14px"
+        sub_fg = "#cbd5e1"
+
     st.markdown(
         f"""
-        <div style="background: linear-gradient(135deg, #0099e5 0%, #00a8e8 58%, #20c997 100%); color: #ffffff; border-radius: 24px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 10px 26px rgba(0, 153, 229, 0.22); border-bottom: 4px solid #ffd43b;">
-            <span style="background: #ffd43b; color: #0f172a; padding: 4px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; letter-spacing: 0.04em;">
-                {icon} {_html.escape(badge_text)}
+        <div style="background: {grad}; color: #ffffff; border-radius: {radius}; padding: 20px 26px; margin-bottom: 18px; box-shadow: {shadow}; border-bottom: {border_b};">
+            <span style="background: {badge_bg}; color: {badge_fg}; padding: 4px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; letter-spacing: 0.04em;">
+                {icon} {_html.escape(badge_text)} • {_html.escape(active_cls)}
             </span>
             <h2 style="margin: 10px 0 4px 0; font-size: 1.55rem; color: #ffffff; font-family: 'Fredoka', 'Nunito', 'Noto Sans Telugu', sans-serif;">
                 {_html.escape(title)}
             </h2>
-            <p style="margin: 0; color: #f0f9ff; font-size: 0.94rem;">
+            <p style="margin: 0; color: {sub_fg}; font-size: 0.94rem;">
                 {_html.escape(subtitle)}
             </p>
         </div>

@@ -1794,12 +1794,16 @@ def render_learning_library_world(student: Dict[str, Any]) -> None:
         include_next_class=explore_next,
     )
 
-    tab_browse, tab_search, tab_solar, tab_profile = st.tabs([
+    tab_100, tab_browse, tab_search, tab_solar, tab_profile = st.tabs([
+        "🌟 100 Topics / Class (1,400+ Library & AI Search)",
         "📖 Class Library & Vocabulary",
         "🔍 Real Topic Search (RAG + AI)",
         "🪐 Solar System Multi-Class Demo",
         "🎯 My Skill Profile & Targeted Drills",
     ])
+
+    with tab_100:
+        render_100_topic_reading_studio(student, key_prefix="lib100", navigate_on_select=True)
 
     with tab_browse:
         st.markdown(
@@ -2105,3 +2109,231 @@ def render_progressive_mastery_hub(student: Dict[str, Any]) -> None:
                     mime="text/html",
                     key=f"dl_{c['cert_id']}",
                 )
+
+
+
+def _activate_topic_for_reading(topic_obj: Dict[str, Any], navigate_to_reader: bool = True) -> None:
+    """Load any selected 100-topic or LLM-generated passage directly into the main Reading Assessment stage."""
+    import akshara_curriculum_data as cdata
+    lang = topic_obj.get("language", "English")
+    cls = topic_obj.get("class_level", "Class 4")
+    diff_map = {"Easy": "Beginner", "Medium": "Intermediate", "Hard": "Advanced"}
+    diff = diff_map.get(topic_obj.get("difficulty_level", "Medium"), "Intermediate")
+
+    st.session_state["selected_language"] = lang
+    st.session_state["selected_lang"] = lang
+    st.session_state["selected_grade"] = cls
+    st.session_state["selected_difficulty"] = diff
+    base_p = cdata.get_passage(lang, diff)
+    st.session_state["custom_passage"] = {
+        **base_p,
+        "title": topic_obj["title"],
+        "subtitle": f"{topic_obj.get('concept', 'Reading')} • {cls} • {topic_obj.get('difficulty_level', 'Adaptive')}",
+        "grade_band": cls,
+        "target_wpm": topic_obj.get("target_wpm", base_p.get("target_wpm", 45)),
+        "reference_text": topic_obj["reference_text"],
+        "student_recognized_text": topic_obj["reference_text"],
+        "source": topic_obj.get("source", "AksharaMitra 1,400-Topic Library"),
+    }
+    if navigate_to_reader:
+        st.session_state["active_screen"] = "reading_assessment"
+        st.rerun()
+
+
+def render_100_topic_reading_studio(
+    student: Dict[str, Any],
+    key_prefix: str = "studio100",
+    navigate_on_select: bool = True,
+) -> None:
+    """
+    Reference-inspired Reading Topic Browser & Dual-Mode Search (14 Classes x 100 Topics = 1,400 Topics):
+      - Class <= 5 (Pre-Primary..Class 5): Colorful Playful Kids Theme matching uploaded reference.
+      - Class > 5  (Class 6..10): Sleek Professional Scholar Theme.
+      - Dual-Mode Search: Built-in 1,400-topic search first, plus Gemini/Groq LLM generation for any custom topic.
+    """
+    import html
+    import akshara_topic_catalog as catalog
+
+    active_cls = str(st.session_state.get("selected_grade") or student.get("grade") or "Class 4")
+    if active_cls not in catalog.ALL_CLASSES:
+        active_cls = "Class 4"
+
+    c1, c2, c3 = st.columns([1.2, 1.0, 1.2])
+    with c1:
+        sel_cls = st.selectbox(
+            "🎓 Class Level (Switches Kids / Pro Theme):",
+            catalog.ALL_CLASSES,
+            index=catalog.ALL_CLASSES.index(active_cls),
+            key=f"{key_prefix}_cls_sel",
+        )
+        st.session_state["selected_grade"] = sel_cls
+    with c2:
+        cur_lang = st.session_state.get("selected_language", "Telugu")
+        lang_idx = 0 if cur_lang == "Telugu" else 1
+        sel_lang = st.selectbox(
+            "🌐 Reading Language:",
+            ["Telugu", "English"],
+            index=lang_idx,
+            key=f"{key_prefix}_lang_sel",
+        )
+        st.session_state["selected_language"] = sel_lang
+        st.session_state["selected_lang"] = sel_lang
+    with c3:
+        sel_diff = st.selectbox(
+            "📶 Word Difficulty Level:",
+            ["All", "Easy", "Medium", "Hard"],
+            key=f"{key_prefix}_diff_sel",
+        )
+
+    # Apply age-adaptive theme immediately when class changes!
+    ds.inject_age_adaptive_theme(sel_cls)
+    young = catalog.is_young_learner_class(sel_cls)
+
+    if young:
+        st.markdown(
+            f"""
+            <div style="background:linear-gradient(135deg,#5ec6bd 0%,#7c5cfc 100%); border-radius:24px; padding:18px 24px; color:#ffffff; margin:6px 0 14px 0; box-shadow:0 12px 26px rgba(124,92,252,0.18);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div>
+                        <span style="background:rgba(255,255,255,0.22); padding:4px 12px; border-radius:999px; font-size:0.75rem; font-weight:800;">
+                            ✨ PLAYFUL KIDS MODE • {html.escape(sel_cls.upper())} • 100 TOPICS
+                        </span>
+                        <h3 style="margin:8px 0 4px 0; color:#ffffff; font-family:'Fredoka',sans-serif; font-size:1.5rem;">
+                            Let's Make {html.escape(sel_lang)} Reading Fun! 🌟
+                        </h3>
+                        <p style="margin:0; font-size:0.9rem; color:#f5f3ff;">
+                            Pick any of 100 topics across Lessons, Poems, Telugu Padyalu, Stories &amp; Word Levels — or search any topic!
+                        </p>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.18); border-radius:18px; padding:10px 16px; text-align:center;">
+                        <div style="font-size:1.4rem; font-weight:800;">100</div>
+                        <div style="font-size:0.72rem; font-weight:700;">{html.escape(sel_cls)} Topics</div>
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f"""
+            <div style="background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 100%); border-radius:14px; padding:18px 24px; color:#ffffff; margin:6px 0 14px 0; box-shadow:0 8px 20px rgba(15,23,42,0.15); border-left:5px solid #38bdf8;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div>
+                        <span style="background:#1e293b; border:1px solid #38bdf8; color:#bae6fd; padding:3px 10px; border-radius:6px; font-size:0.74rem; font-weight:700;">
+                            🎓 PROFESSIONAL SCHOLAR MODE • {html.escape(sel_cls.upper())} • 100 TOPICS
+                        </span>
+                        <h3 style="margin:8px 0 4px 0; color:#ffffff; font-size:1.4rem;">
+                            {html.escape(sel_cls)} {html.escape(sel_lang)} Reading &amp; Comprehension Curriculum
+                        </h3>
+                        <p style="margin:0; font-size:0.88rem; color:#cbd5e1;">
+                            Browse 100 structured passages (Lessons, Poetry, Telugu Padyalu, Literature &amp; Science) or query Gemini / Groq AI.
+                        </p>
+                    </div>
+                    <div style="background:#1e293b; border-radius:10px; padding:10px 16px; text-align:center;">
+                        <div style="font-size:1.35rem; font-weight:800; color:#38bdf8;">100</div>
+                        <div style="font-size:0.72rem; color:#cbd5e1;">Class Topics</div>
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # Dual-Mode Smart Search Bar (1,400-topic library + Gemini/Groq LLM)
+    sc1, sc2, sc3 = st.columns([2.6, 0.9, 1.1])
+    with sc1:
+        q_text = st.text_input(
+            "🔍 Search 1,400 Topics or Type Any Custom Topic (Gemini / Groq AI):",
+            placeholder="e.g., Vemana, Thirsty Crow, Photosynthesis, Cricket, Chandrayaan...",
+            key=f"{key_prefix}_search_input",
+        )
+    with sc2:
+        st.markdown("<div style='height:27px'></div>", unsafe_allow_html=True)
+        btn_search = st.button("🔎 Search Library", key=f"{key_prefix}_btn_search", type="primary", use_container_width=True)
+    with sc3:
+        st.markdown("<div style='height:27px'></div>", unsafe_allow_html=True)
+        btn_ai = st.button("✨ Ask Gemini / Groq", key=f"{key_prefix}_btn_ai", use_container_width=True)
+
+    if (btn_search or btn_ai) and q_text.strip():
+        with st.spinner("Searching library & preparing passage..."):
+            st.session_state[f"{key_prefix}_search_res"] = catalog.smart_search_topics_or_llm(
+                query=q_text.strip(),
+                class_level=sel_cls,
+                language=sel_lang,
+                force_llm=btn_ai,
+            )
+
+    s_res = st.session_state.get(f"{key_prefix}_search_res")
+    if s_res and s_res.get("query"):
+        if s_res["mode"] == "library_match" and s_res["library_hits"]:
+            st.success(f"📚 Found {len(s_res['library_hits'])} matching topic(s) in the built-in 1,400-topic library for **'{s_res['query']}'**:")
+            for m_idx, hit in enumerate(s_res["library_hits"][:6]):
+                mc1, mc2 = st.columns([3.5, 1.1])
+                with mc1:
+                    st.markdown(f"**{hit['icon']} #{hit['topic_num']} {hit['title']}** — `{hit['class_level']}` • `{hit['concept']}` • `{hit['difficulty_level']}`")
+                with mc2:
+                    if st.button("📖 Read Now", key=f"{key_prefix}_hit_{m_idx}_{hit['topic_id']}", use_container_width=True):
+                        _activate_topic_for_reading(hit, navigate_to_reader=navigate_on_select)
+        elif s_res.get("llm_passage"):
+            lp = s_res["llm_passage"]
+            st.info(f"✨ **Generated Custom Passage ({lp['source']})** for **{lp['class_level']} ({lp['language']})**:")
+            st.markdown(f"**{lp['title']}**\n\n{lp['reference_text']}")
+            if st.button("🎙️ Load Custom Passage into Main Reader ➜", key=f"{key_prefix}_load_llm", type="primary"):
+                _activate_topic_for_reading(lp, navigate_to_reader=navigate_on_select)
+
+    # Concept Pill Filter + All 100 Class Topics Browser
+    sel_concept = st.radio(
+        "📚 Reading Concepts:",
+        catalog.READING_CONCEPTS,
+        horizontal=True,
+        key=f"{key_prefix}_concept_pill",
+    )
+
+    topics = catalog.get_topics_for_class(
+        class_level=sel_cls,
+        language=sel_lang,
+        concept=sel_concept,
+        difficulty=sel_diff,
+    )
+    st.caption(f"Showing **{len(topics)}** topics for **{sel_cls}** ({sel_lang}) — Click any topic to open its passage in the main reader.")
+
+    # Display topics in clean 2-column reference cards (paginated or full 100 list via quick range selector)
+    page_opts = ["All (1–100)", "1–25", "26–50", "51–75", "76–100"]
+    page_pick = st.radio("Topic Range:", page_opts, horizontal=True, key=f"{key_prefix}_range") if len(topics) > 25 else "All (1–100)"
+    if page_pick == "1–25":
+        shown = topics[:25]
+    elif page_pick == "26–50":
+        shown = topics[25:50]
+    elif page_pick == "51–75":
+        shown = topics[50:75]
+    elif page_pick == "76–100":
+        shown = topics[75:100]
+    else:
+        shown = topics
+
+    for row_i in range(0, len(shown), 2):
+        t_cols = st.columns(2, gap="medium")
+        for col_j in range(2):
+            if row_i + col_j >= len(shown):
+                continue
+            t = shown[row_i + col_j]
+            with t_cols[col_j]:
+                st.markdown(
+                    f"""
+                    <div class="ak-ref-topic-card">
+                        <div>
+                            <span class="ak-ref-pill">{t['icon']} #{t['topic_num']} • {html.escape(t['difficulty_level'])}</span>
+                            <div style="font-weight:800; font-size:1.0rem; color:#0f172a; margin-top:5px;">
+                                {html.escape(t['title'])}
+                            </div>
+                            <div style="font-size:0.78rem; color:#64748b;">
+                                {html.escape(t['concept'])} • {html.escape(t['subtitle'])}
+                            </div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button(f"▶ Read #{t['topic_num']}", key=f"{key_prefix}_open_{t['topic_id']}", use_container_width=True):
+                    _activate_topic_for_reading(t, navigate_to_reader=navigate_on_select)

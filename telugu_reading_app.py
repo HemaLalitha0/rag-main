@@ -1399,6 +1399,13 @@ def render_reading_assessment():
 
     st.markdown("<br>", unsafe_allow_html=True)
 
+    with st.expander("📚 Switch Class (Kids ≤5 / Pro >5), Browse 100 Topics by Concept & Search (Gemini / Groq)", expanded=False):
+        ui_comp.render_100_topic_reading_studio(student, key_prefix="assess100", navigate_on_select=False)
+
+    lang = st.session_state["selected_language"]
+    diff = st.session_state["selected_difficulty"]
+    passage = st.session_state.get("custom_passage") or data.get_passage(lang, diff)
+
     ds.render_module_hero(
         f"🎙️ AI Reading Assessment: {passage['title']}",
         f"{passage.get('grade_band', passage.get('grade', 'Nursery–Class 10'))} • Target Pace: {passage['target_wpm']} Words/Min • Voice: Manideep",
@@ -3364,6 +3371,9 @@ def render_main_app():
     """Main application router handling styles, header, sidebar, all 5 screens, and footer."""
     inject_custom_styles()
     init_session_state()
+    ds.inject_age_adaptive_theme(
+        str(st.session_state.get("selected_grade") or get_active_authenticated_student().get("grade", "Class 4"))
+    )
     render_header()
     render_sidebar()
 
