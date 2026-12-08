@@ -2114,7 +2114,7 @@ def render_progressive_mastery_hub(student: Dict[str, Any]) -> None:
 
 def _activate_topic_for_reading(topic_obj: Dict[str, Any], navigate_to_reader: bool = True) -> None:
     """Load any selected 100-topic or LLM-generated passage directly into the main Reading Assessment stage."""
-    import akshara_curriculum_data as cdata
+    import telugu_reading_data as tr_data
     lang = topic_obj.get("language", "English")
     cls = topic_obj.get("class_level", "Class 4")
     diff_map = {"Easy": "Beginner", "Medium": "Intermediate", "Hard": "Advanced"}
@@ -2124,16 +2124,18 @@ def _activate_topic_for_reading(topic_obj: Dict[str, Any], navigate_to_reader: b
     st.session_state["selected_lang"] = lang
     st.session_state["selected_grade"] = cls
     st.session_state["selected_difficulty"] = diff
-    base_p = cdata.get_passage(lang, diff)
+    base_p = tr_data.get_passage(lang, diff)
     st.session_state["custom_passage"] = {
         **base_p,
         "title": topic_obj["title"],
         "subtitle": f"{topic_obj.get('concept', 'Reading')} • {cls} • {topic_obj.get('difficulty_level', 'Adaptive')}",
+        "concept": topic_obj.get("concept", "Lessons (పాఠాలు)"),
         "grade_band": cls,
         "target_wpm": topic_obj.get("target_wpm", base_p.get("target_wpm", 45)),
         "reference_text": topic_obj["reference_text"],
         "student_recognized_text": topic_obj["reference_text"],
         "source": topic_obj.get("source", "AksharaMitra 1,400-Topic Library"),
+        "topic_svg": ds.get_topic_illustration_svg(topic_obj["title"], topic_obj.get("concept", ""), size=74),
     }
     if navigate_to_reader:
         st.session_state["active_screen"] = "reading_assessment"
@@ -2318,16 +2320,22 @@ def render_100_topic_reading_studio(
             if row_i + col_j >= len(shown):
                 continue
             t = shown[row_i + col_j]
+            pal = ds.get_concept_card_palette(t["concept"], young=young)
+            t_svg = ds.get_topic_illustration_svg(t["title"], t["concept"], size=58)
+            card_radius = "22px" if young else "12px"
             with t_cols[col_j]:
                 st.markdown(
                     f"""
-                    <div class="ak-ref-topic-card">
-                        <div>
-                            <span class="ak-ref-pill">{t['icon']} #{t['topic_num']} • {html.escape(t['difficulty_level'])}</span>
+                    <div style="background:{pal['bg']}; border:1.8px solid {pal['border']}; border-radius:{card_radius}; padding:14px 16px; margin-bottom:8px; box-shadow:0 8px 20px rgba(15,23,42,0.06); display:flex; align-items:center; gap:14px;">
+                        <div style="flex-shrink:0;">{t_svg}</div>
+                        <div style="min-width:0;">
+                            <span style="display:inline-block; background:{pal['pill_bg']}; color:{pal['pill_fg']}; padding:3px 10px; border-radius:999px; font-size:0.74rem; font-weight:800;">
+                                {t['icon']} #{t['topic_num']} • {html.escape(t['difficulty_level'])}
+                            </span>
                             <div style="font-weight:800; font-size:1.0rem; color:#0f172a; margin-top:5px;">
                                 {html.escape(t['title'])}
                             </div>
-                            <div style="font-size:0.78rem; color:#64748b;">
+                            <div style="font-size:0.78rem; color:#475569;">
                                 {html.escape(t['concept'])} • {html.escape(t['subtitle'])}
                             </div>
                         </div>

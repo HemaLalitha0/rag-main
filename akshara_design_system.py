@@ -11,6 +11,7 @@ Exact Approved Palette Tokens:
 """
 
 import html as _html
+from typing import Dict
 import streamlit as st
 
 TOKENS = {
@@ -177,3 +178,44 @@ def render_branded_empty_state(title: str, message: str, button_label: str = "",
         if st.button(button_label, key=key, type="primary"):
             st.session_state["active_screen"] = target_screen
             st.rerun()
+
+
+def get_concept_card_palette(concept: str, young: bool = True) -> Dict[str, str]:
+    """Return colorful homepage-inspired card colors for <= Class 5, or clean slate palette for > Class 5."""
+    if not young:
+        return {
+            "bg": "#ffffff",
+            "border": "#cbd5e1",
+            "accent": "#1e3a8a",
+            "pill_bg": "#e2e8f0",
+            "pill_fg": "#0f172a",
+        }
+    palettes = {
+        "Lessons (పాఠాలు)": {"bg": "linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%)", "border": "#fcd34d", "accent": "#d97706", "pill_bg": "#fde68a", "pill_fg": "#78350f"},
+        "Poems & Rhymes (గేయాలు)": {"bg": "linear-gradient(135deg,#fdf2f8 0%,#fce7f3 100%)", "border": "#f9a8d4", "accent": "#db2777", "pill_bg": "#fbcfe8", "pill_fg": "#831843"},
+        "Telugu Padyalu (తెలుగు పద్యాలు)": {"bg": "linear-gradient(135deg,#fff7ed 0%,#ffedd5 100%)", "border": "#fdba74", "accent": "#ea580c", "pill_bg": "#fed7aa", "pill_fg": "#7c2d12"},
+        "Moral Stories (నీతి కథలు)": {"bg": "linear-gradient(135deg,#f0fdf4 0%,#dcfce7 100%)", "border": "#86efac", "accent": "#16a34a", "pill_bg": "#bbf7d0", "pill_fg": "#14532d"},
+        "Word Difficulty Levels (పద స్థాయిలు)": {"bg": "linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%)", "border": "#c4b5fd", "accent": "#7c3aed", "pill_bg": "#ddd6fe", "pill_fg": "#4c1d95"},
+        "Science & Nature (విజ్ఞానం & ప్రకృతి)": {"bg": "linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 100%)", "border": "#7dd3fc", "accent": "#0284c7", "pill_bg": "#bae6fd", "pill_fg": "#0c4a6e"},
+    }
+    return palettes.get(concept, palettes["Lessons (పాఠాలు)"])
+
+
+def get_topic_illustration_svg(title: str, concept: str = "", size: int = 64) -> str:
+    """Return a crisp, colorful inline SVG illustration matched to the topic's subject & concept."""
+    hay = f"{title} {concept}".lower()
+    if any(k in hay for k in ("solar", "planet", "space", "isro", "rocket", "star", "moon", "sun", "సూర్య", "చంద్ర", "గ్రహ", "అంతరిక్ష", "నక్షత్ర")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#1e1b4b"/><circle cx="32" cy="32" r="14" fill="#fbbf24"/><ellipse cx="32" cy="32" rx="26" ry="9" fill="none" stroke="#38bdf8" stroke-width="2.5" transform="rotate(-20 32 32)"/><circle cx="50" cy="20" r="4" fill="#34d399"/><circle cx="14" cy="14" r="2" fill="#ffffff"/><circle cx="52" cy="48" r="2" fill="#fde047"/></svg>'
+    if any(k in hay for k in ("water", "rain", "river", "stream", "boat", "monsoon", "నీటి", "వాన", "నది", "వర్ష", "జల", "పడవ")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#e0f2fe"/><path d="M18 28 A10 10 0 0 1 36 22 A8 8 0 0 1 48 30 H18 Z" fill="#60a5fa"/><path d="M22 38 L19 46 M32 38 L29 46 M42 38 L39 46" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/><path d="M10 52 Q22 47 32 52 T54 52" fill="none" stroke="#0ea5e9" stroke-width="3"/></svg>'
+    if any(k in hay for k in ("crow", "lion", "mouse", "hare", "tortoise", "dog", "fox", "ant", "dove", "monkey", "animal", "bee", "butterfly", "koel", "సింహం", "కాకి", "కుందేలు", "జంతు", "తేనెటీగ", "సీతాకోక", "కోయిల")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#dcfce7"/><circle cx="32" cy="34" r="16" fill="#f59e0b"/><circle cx="20" cy="20" r="6" fill="#d97706"/><circle cx="44" cy="20" r="6" fill="#d97706"/><circle cx="26" cy="32" r="2.8" fill="#0f172a"/><circle cx="38" cy="32" r="2.8" fill="#0f172a"/><ellipse cx="32" cy="38" rx="4" ry="3" fill="#78350f"/></svg>'
+    if any(k in hay for k in ("plant", "tree", "leaf", "forest", "seed", "green", "rainbow", "season", "nature", "మొక్క", "చెట్టు", "ఆకు", "అటవీ", "ప్రకృతి", "ఇంద్రధనుస్సు")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#ecfdf5"/><rect x="29" y="34" width="6" height="18" rx="2" fill="#92400e"/><circle cx="32" cy="26" r="14" fill="#22c55e"/><circle cx="22" cy="30" r="9" fill="#16a34a"/><circle cx="42" cy="30" r="9" fill="#4ade80"/></svg>'
+    if any(k in hay for k in ("padyalu", "vemana", "sumathi", "potana", "bhaskara", "పద్య", "వేమన", "సుమతీ", "శతక", "పోతన")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#ffedd5"/><ellipse cx="32" cy="44" rx="18" ry="8" fill="#ea580c"/><path d="M32 14 Q40 24 32 34 Q24 24 32 14 Z" fill="#facc15"/><circle cx="32" cy="26" r="3" fill="#ef4444"/></svg>'
+    if any(k in hay for k in ("poem", "rhyme", "song", "melody", "music", "గేయ", "పాట", "గీతం", "రాగం")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#fce7f3"/><circle cx="23" cy="44" r="7" fill="#ec4899"/><circle cx="43" cy="40" r="7" fill="#8b5cf6"/><path d="M28 44 V18 L48 14 V40" stroke="#db2777" stroke-width="4" fill="none" stroke-linecap="round"/></svg>'
+    if any(k in hay for k in ("word", "letter", "phonics", "sight", "vowel", "grammar", "పద", "అక్షర", "స్థాయి")):
+        return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#ede9fe"/><rect x="10" y="14" width="22" height="22" rx="6" fill="#7c3aed"/><rect x="32" y="28" width="22" height="22" rx="6" fill="#14b8a6"/><text x="21" y="30" font-size="14" font-weight="800" fill="#ffffff" text-anchor="middle">అ</text><text x="43" y="44" font-size="14" font-weight="800" fill="#ffffff" text-anchor="middle">A</text></svg>'
+    return f'<svg viewBox="0 0 64 64" width="{size}" height="{size}"><rect width="64" height="64" rx="18" fill="#fef3c7"/><path d="M12 18 Q32 24 32 48 Q32 24 52 18 V46 Q32 52 32 52 Q32 52 12 46 Z" fill="#0ea5e9"/><circle cx="46" cy="18" r="6" fill="#f59e0b"/></svg>'

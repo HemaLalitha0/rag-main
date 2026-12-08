@@ -1413,6 +1413,27 @@ def render_reading_assessment():
         icon="🎙️",
     )
     f_col1, f_col2 = st.columns([3, 1])
+    with f_col1:
+        _active_cls = str(st.session_state.get("selected_grade") or student.get("grade") or "Class 4")
+        _young = ds.is_young_class(_active_cls)
+        _concept = str(passage.get("concept") or "Lessons (పాఠాలు)")
+        _pal = ds.get_concept_card_palette(_concept, young=_young)
+        _svg = passage.get("topic_svg") or ds.get_topic_illustration_svg(passage.get("title", ""), _concept, size=64)
+        st.markdown(
+            f"""
+            <div style="background:{_pal['bg']}; border:1.8px solid {_pal['border']}; border-radius:{'20px' if _young else '12px'}; padding:12px 16px; display:flex; align-items:center; gap:14px; box-shadow:0 6px 18px rgba(15,23,42,0.06);">
+                <div style="flex-shrink:0;">{_svg}</div>
+                <div>
+                    <span style="background:{_pal['pill_bg']}; color:{_pal['pill_fg']}; padding:3px 10px; border-radius:999px; font-size:0.74rem; font-weight:800;">
+                        {_html.escape(_concept)} • {_html.escape(passage.get('grade_band', _active_cls))}
+                    </span>
+                    <div style="font-weight:800; font-size:1.08rem; color:#0f172a; margin-top:4px;">{_html.escape(passage.get('title', 'Reading Passage'))}</div>
+                    <div style="font-size:0.8rem; color:#475569;">{_html.escape(passage.get('subtitle', ''))}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     with f_col2:
         font_choice = st.selectbox(
             "🔠 Text Size (అక్షర పరిమాణం):",
